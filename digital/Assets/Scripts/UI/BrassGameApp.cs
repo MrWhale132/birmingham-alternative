@@ -569,6 +569,10 @@ namespace BrassEngine.UI
                 if (GUILayout.Button(_selectedCardId == card.CardId ? $"▶ [{label}]" : label, GUILayout.Height(26)))
                 {
                     _selectedCardId = card.CardId;
+                    if (card.Kind == CardKind.Industry && !string.IsNullOrEmpty(card.TargetId))
+                    {
+                        _selectedIndustryToBuild = card.TargetId;
+                    }
                 }
             }
             GUILayout.EndScrollView();
