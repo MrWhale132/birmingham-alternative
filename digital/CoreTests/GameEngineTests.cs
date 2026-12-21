@@ -1,0 +1,172 @@
+using System.Collections.Generic;
+using BrassEngine.Core;
+using Xunit;
+
+namespace CoreTests
+{
+    public class GameEngineTests
+    {
+        [Fact]
+        public void CreateNewGame_InitializesPlayersAndHands()
+        {
+            var cfg = DefaultBrassConfig.Create();
+            var state = GameEngine.CreateNewGame(cfg, new List<string> { "Alice", "Bob" }, seed: 42);
+
+            Assert.Equal(GamePhase.Playing, state.Phase);
+            Assert.Equal(Era.Canal, state.Era);
+            Assert.Equal(1, state.Round);
+            Assert.Equal(1, state.ActionsRemainingThisTurn);
+            Assert.Equal(2, state.Players.Count);
+            Assert.Equal(8, state.Players[0].Hand.Count);
+            Assert.Equal(8, state.Players[1].Hand.Count);
+            Assert.Equal(17, state.Players[0].Money);
+        }
+
+        [Fact]
+        public void RoundOne_ReordersTurnByMoneySpent()
+        {
+            var cfg = DefaultBrassConfig.Create();
+            var state = GameEngine.CreateNewGame(cfg, new List<string> { "Alice", "Bob" }, seed: 42);
+
+            // Give Alice a wild card and build in dudley (costs £5 for Coal Mine L1)
+            state.Players[0].Hand[0] = new Card { CardId = "test_wild", Kind = CardKind.WildLocation };
+            var res1 = GameEngine.ApplyAction(state, cfg, 0, new PlayerAction
+            {
+                Type = ActionType.Build,
+                CardId = "test_wild",
+                SlotId = "dud_1",
+                IndustryId = DefaultBrassConfig.CoalMine
+            });
+            Assert.True(res1.Success, res1.Error);
+            state = res1.State;
+
+            // Bob passes (spent £0)
+            var res2 = GameEngine.ApplyAction(state, cfg, 1, new PlayerAction
+            {
+                Type = ActionType.Pass,
+                CardId = state.Players[1].Hand[0].CardId
+            });
+            Assert.True(res2.Success, res2.Error);
+            state = res2.State;
+
+            // Round 2: Bob spent £0 < Alice £5, so Bob goes first with 2 actions!
+            Assert.Equal(2, state.Round);
+            Assert.Equal(1, state.CurrentPlayerId);
+            Assert.Equal(2, state.ActionsRemainingThisTurn);
+        }
+
+        [Fact]
+        public void LoanAction_AddsMoneyAndDropsIncomeThreeLevels()
+        {
+            var cfg = DefaultBrassConfig.Create();
+            var state = GameEngine.CreateNewGame(cfg, new List<string> { "Alice", "Bob" }, seed: 42);
+
+            var res = GameEngine.ApplyAction(state, cfg, 0, new PlayerAction
+            {
+                Type = ActionType.Loan,
+                CardId = state.Players[0].Hand[0].CardId
+            });
+            Assert.True(res.Success, res.Error);
+            var alice = res.State.GetPlayer(0);
+            Assert.Equal(47, alice.Money);
+            Assert.Equal(-3, IncomeTrack.GetIncomeValue(alice.IncomeIndex));
+            Assert.Equal(1, alice.LoansTaken);
+        }
+
+        [Fact]
+        public void DevelopAction_ConsumesIronAndRemovesLowestLevel()
+        {
+            var cfg = DefaultBrassConfig.Create();
+            var state = GameEngine.CreateNewGame(cfg, new List<string> { "Alice", "Bob" }, seed: 42);
+
+            int initialMarketIron = state.MarketIron;
+            int beforeCount = state.Players[0].GetStack(DefaultBrassConfig.CottonMill).RemainingLevels.Count;
+
+            var res = GameEngine.ApplyAction(state, cfg, 0, new PlayerAction
+            {
+                Type = ActionType.Develop,
+                CardId = state.Players[0].Hand[0].CardId,
+                DevelopIndustryIds = new List<string> { DefaultBrassConfig.CottonMill }
+            });
+
+            Assert.True(res.Success, res.Error);
+            Assert.Equal(initialMarketIron - 1, res.State.MarketIron);
+            Assert.Equal(beforeCount - 1, res.State.GetPlayer(0).GetStack(DefaultBrassConfig.CottonMill).RemainingLevels.Count);
+        }
+
+        [Fact]
+        public void ScoutAction_GrantsWildLocationAndWildIndustry()
+        {
+            var cfg = DefaultBrassConfig.Create();
+            var state = GameEngine.CreateNewGame(cfg, new List<string> { "Alice", "Bob" }, seed: 42);
+
+            var c0 = state.Players[0].Hand[0].CardId;
+            var c1 = state.Players[0].Hand[1].CardId;
+            var c2 = state.Players[0].Hand[2].CardId;
+
+            var res = GameEngine.ApplyAction(state, cfg, 0, new PlayerAction
+            {
+                Type = ActionType.Scout,
+                CardId = c0,
+                ScoutExtraDiscardCardIds = new List<string> { c1, c2 }
+            });
+
+            Assert.True(res.Success, res.Error);
+            var hand = res.State.GetPlayer(0).Hand;
+            Assert.Contains(hand, c => c.Kind == CardKind.WildLocation);
+            Assert.Contains(hand, c => c.Kind == CardKind.WildIndustry);
+        }
+
+        [Fact]
+        public void SellAction_RequiresMerchantConnectionAndBeer_FlipsTile()
+        {
+            var cfg = DefaultBrassConfig.Create();
+            var state = GameEngine.CreateNewGame(cfg, new List<string> { "Alice", "Bob" }, seed: 42);
+
+            // Place Alice's Cotton Mill L1 in Worcester and a Brewery L1 in Worcester, plus link to Gloucester Port
+            state.GetSlot("wor_1").Tile = new PlacedTile
+            {
+                TileId = "t1",
+                OwnerPlayerId = 0,
+                IndustryId = DefaultBrassConfig.CottonMill,
+                Level = 1,
+                IsFlipped = false
+            };
+            state.GetSlot("wor_2").Tile = new PlacedTile
+            {
+                TileId = "t2",
+                OwnerPlayerId = 0,
+                IndustryId = DefaultBrassConfig.Brewery,
+                Level = 1,
+                IsFlipped = false,
+                RemainingResource = 1
+            };
+            state.GetLinkState("l_wor_portS").IsBuilt = true;
+            state.GetLinkState("l_wor_portS").OwnerPlayerId = 0;
+
+            var res = GameEngine.ApplyAction(state, cfg, 0, new PlayerAction
+            {
+                Type = ActionType.Sell,
+                CardId = state.Players[0].Hand[0].CardId,
+                SellSlotIds = new List<string> { "wor_1" }
+            });
+
+            Assert.True(res.Success, res.Error);
+            Assert.True(res.State.GetSlot("wor_1").Tile.IsFlipped);
+            Assert.True(res.State.GetSlot("wor_2").Tile.IsFlipped); // Beer depleted -> Brewery also flipped!
+        }
+
+        [Fact]
+        public void PlayerViewState_RedactsOpponentsHands()
+        {
+            var cfg = DefaultBrassConfig.Create();
+            var state = GameEngine.CreateNewGame(cfg, new List<string> { "Alice", "Bob" }, seed: 42);
+
+            var viewForBob = PlayerViewState.FromGameState(state, 1);
+            Assert.Equal(1, viewForBob.ViewerPlayerId);
+            Assert.Equal(8, viewForBob.MyHand.Count);
+            Assert.Equal(state.Players[1].Hand[0].CardId, viewForBob.MyHand[0].CardId);
+            Assert.Equal(8, viewForBob.Players[0].HandCount);
+        }
+    }
+}

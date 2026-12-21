@@ -1,0 +1,128 @@
+<!DOCTYPE html>
+<html lang="en-us">
+<head>
+  <meta charset="utf-8">
+  <meta http-equiv="Content-Type" content="text/html; charset=utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>{{{ PRODUCT_NAME }}}</title>
+  <style>
+    html, body { margin: 0; padding: 0; width: 100%; height: 100%; background: #1a1816; overflow: hidden; font-family: sans-serif; }
+    #unity-container { width: 100%; height: 100%; display: flex; align-items: center; justify-content: center; }
+    #unity-canvas { width: 100%; height: 100%; background: #1a1816; }
+    #loading-overlay { position: absolute; color: #e8dcc8; font-size: 18px; pointer-events: none; }
+  </style>
+  <script src="https://unpkg.com/peerjs@1.5.4/dist/peerjs.min.js"></script>
+</head>
+<body>
+  <div id="unity-container">
+    <canvas id="unity-canvas" tabindex="-1"></canvas>
+    <div id="loading-overlay">Loading Brass Engine...</div>
+  </div>
+
+  <script>
+    (function () {
+      var unityInstance = null;
+      var peer = null;
+      var hostConn = null;
+      var clientConns = {};
+
+      function sendToUnity(method, arg) {
+        if (unityInstance) {
+          unityInstance.SendMessage("BrassNetworkBridge", method, arg || "");
+        }
+      }
+
+      window.BrassP2P = {
+        hostRoom: function (roomCode) {
+          this.disconnect();
+          var peerId = "brass-room-" + roomCode.trim().toUpperCase();
+          peer = new Peer(peerId);
+          peer.on("open", function () {
+            sendToUnity("JsOnRoomHosted", roomCode.trim().toUpperCase());
+          });
+          peer.on("connection", function (conn) {
+            clientConns[conn.peer] = conn;
+            conn.on("open", function () {
+              sendToUnity("JsOnPeerJoined", conn.peer);
+            });
+            conn.on("data", function (data) {
+              sendToUnity("JsOnMessageReceived", conn.peer + "|" + data);
+            });
+            conn.on("close", function () {
+              delete clientConns[conn.peer];
+              sendToUnity("JsOnPeerLeft", conn.peer);
+            });
+          });
+          peer.on("error", function (err) {
+            sendToUnity("JsOnError", "Host WebRTC error: " + (err.message || err.type));
+          });
+        },
+
+        joinRoom: function (roomCode) {
+          this.disconnect();
+          var targetId = "brass-room-" + roomCode.trim().toUpperCase();
+          peer = new Peer();
+          peer.on("open", function (myId) {
+            hostConn = peer.connect(targetId, { reliable: true });
+            hostConn.on("open", function () {
+              sendToUnity("JsOnConnectedToHost", myId);
+            });
+            hostConn.on("data", function (data) {
+              sendToUnity("JsOnMessageReceived", "HOST|" + data);
+            });
+            hostConn.on("close", function () {
+              sendToUnity("JsOnError", "Disconnected from Host.");
+            });
+          });
+          peer.on("error", function (err) {
+            sendToUnity("JsOnError", "Client WebRTC error: " + (err.message || err.type));
+          });
+        },
+
+        sendToPeer: function (peerId, payload) {
+          var conn = clientConns[peerId];
+          if (conn && conn.open) conn.send(payload);
+        },
+
+        sendToHost: function (payload) {
+          if (hostConn && hostConn.open) hostConn.send(payload);
+        },
+
+        disconnect: function () {
+          Object.keys(clientConns).forEach(function (k) { clientConns[k].close(); });
+          clientConns = {};
+          if (hostConn) { hostConn.close(); hostConn = null; }
+          if (peer) { peer.destroy(); peer = null; }
+        }
+      };
+
+      var buildUrl = "Build";
+      var loaderUrl = buildUrl + "/{{{ LOADER_FILENAME }}}";
+      var config = {
+        dataUrl: buildUrl + "/{{{ DATA_FILENAME }}}",
+        frameworkUrl: buildUrl + "/{{{ FRAMEWORK_FILENAME }}}",
+        codeUrl: buildUrl + "/{{{ CODE_FILENAME }}}",
+        streamingAssetsUrl: "StreamingAssets",
+        companyName: "{{{ COMPANY_NAME }}}",
+        productName: "{{{ PRODUCT_NAME }}}",
+        productVersion: "{{{ PRODUCT_VERSION }}}"
+      };
+
+      var script = document.createElement("script");
+      script.src = loaderUrl;
+      script.onload = function () {
+        createUnityInstance(document.querySelector("#unity-canvas"), config, function (progress) {
+          document.querySelector("#loading-overlay").textContent =
+            "Loading Brass Engine... " + Math.round(progress * 100) + "%";
+        }).then(function (instance) {
+          unityInstance = instance;
+          document.querySelector("#loading-overlay").style.display = "none";
+        }).catch(function (message) {
+          document.querySelector("#loading-overlay").textContent = "Load failed: " + message;
+        });
+      };
+      document.body.appendChild(script);
+    })();
+  </script>
+</body>
+</html>
