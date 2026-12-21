@@ -1,3 +1,7 @@
 canal/railway only
 
 red colored alert message on error. On success, clear the error message.
+
+ports: merchant tiles, beers and rewards
+
+game map: zoom in/out. draggable

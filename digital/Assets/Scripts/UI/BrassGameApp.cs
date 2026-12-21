@@ -34,6 +34,7 @@ namespace BrassEngine.UI
         private string _selectedIndustryToBuild = DefaultBrassConfig.CoalMine;
         private Vector2 _logScroll;
         private Vector2 _playerBoardScroll;
+        private Vector2 _handScroll;
         private int _sidebarTab = 0; // 0 = Player Board, 1 = Players & Log
         private int _inspectedPlayerId = -1;
 
@@ -202,13 +203,25 @@ namespace BrassEngine.UI
             GUILayout.Label($"<b>Status:</b> {_statusMessage}", new GUIStyle(GUI.skin.label) { richText = true });
             GUILayout.EndArea();
 
-            // Map area
-            Rect mapRect = new Rect(10, 68, Screen.width * 0.72f, Screen.height - 220);
+            float bodyTop = 68f;
+            float bodyHeight = Screen.height - bodyTop - 10f;
+            float actionWidth = Mathf.Clamp(Screen.width * 0.19f, 200f, 260f);
+            float sideWidth = Mathf.Clamp(Screen.width * 0.25f, 250f, 360f);
+            float mapWidth = Mathf.Max(300f, Screen.width - actionWidth - sideWidth - 40f);
+
+            // 1. Left: Map area
+            Rect mapRect = new Rect(10, bodyTop, mapWidth, bodyHeight);
             GUI.Box(mapRect, "");
             DrawMapNodesAndLinks(mapRect);
 
-            // Right sidebar: Tabbed Player Board / Players & Log
-            Rect sideRect = new Rect(mapRect.xMax + 10, 68, Screen.width - mapRect.xMax - 20, Screen.height - 220);
+            // 2. Middle: Vertical Actions, Industry & Hand
+            Rect actionRect = new Rect(mapRect.xMax + 10, bodyTop, actionWidth, bodyHeight);
+            GUILayout.BeginArea(actionRect, GUI.skin.box);
+            DrawActionBar();
+            GUILayout.EndArea();
+
+            // 3. Right: Tabbed Player Board / Players & Log
+            Rect sideRect = new Rect(actionRect.xMax + 10, bodyTop, sideWidth, bodyHeight);
             GUILayout.BeginArea(sideRect, GUI.skin.box);
             GUILayout.BeginHorizontal();
             if (GUILayout.Button(_sidebarTab == 0 ? "[Player Board]" : "Player Board")) _sidebarTab = 0;
@@ -236,12 +249,6 @@ namespace BrassEngine.UI
                 }
                 GUILayout.EndScrollView();
             }
-            GUILayout.EndArea();
-
-            // Bottom Hand & Action Bar
-            Rect bottomRect = new Rect(10, mapRect.yMax + 8, Screen.width - 20, 135);
-            GUILayout.BeginArea(bottomRect, GUI.skin.box);
-            DrawActionBar();
             GUILayout.EndArea();
         }
 
@@ -480,59 +487,68 @@ namespace BrassEngine.UI
         private void DrawActionBar()
         {
             bool isMyTurn = _view.CurrentPlayerId == _view.ViewerPlayerId;
-            GUILayout.BeginHorizontal();
-            GUILayout.Label(isMyTurn ? "YOUR TURN — 1) Pick Action & Card:" : $"Waiting for Player {_view.CurrentPlayerId}...");
+            GUILayout.Label(isMyTurn ? "<b>YOUR TURN</b>" : $"<b>Waiting for P{_view.CurrentPlayerId}...</b>", new GUIStyle(GUI.skin.label) { richText = true });
 
+            GUILayout.Space(4);
+            GUILayout.Label("<b>1) Action</b>", new GUIStyle(GUI.skin.label) { richText = true });
             string[] actions = { "Build", "Network", "Develop", "Sell", "Loan", "Pass" };
-            for (int i = 0; i < actions.Length; i++)
+            for (int i = 0; i < actions.Length; i += 2)
             {
-                var at = (ActionType)Enum.Parse(typeof(ActionType), actions[i]);
-                if (GUILayout.Button(_pendingAction == at ? $"[{actions[i]}]" : actions[i], GUILayout.Width(75)))
+                GUILayout.BeginHorizontal();
+                for (int j = i; j < i + 2 && j < actions.Length; j++)
                 {
-                    _pendingAction = at;
-                    if ((at == ActionType.Loan || at == ActionType.Pass) && !string.IsNullOrEmpty(_selectedCardId))
+                    var at = (ActionType)Enum.Parse(typeof(ActionType), actions[j]);
+                    if (GUILayout.Button(_pendingAction == at ? $"[{actions[j]}]" : actions[j], GUILayout.Height(24)))
                     {
-                        SubmitAction(new PlayerAction { Type = at, CardId = _selectedCardId });
-                    }
-                    else if (at == ActionType.Develop && !string.IsNullOrEmpty(_selectedCardId))
-                    {
-                        SubmitAction(new PlayerAction
+                        _pendingAction = at;
+                        if ((at == ActionType.Loan || at == ActionType.Pass) && !string.IsNullOrEmpty(_selectedCardId))
                         {
-                            Type = ActionType.Develop,
-                            CardId = _selectedCardId,
-                            DevelopIndustryIds = new List<string> { _selectedIndustryToBuild }
-                        });
+                            SubmitAction(new PlayerAction { Type = at, CardId = _selectedCardId });
+                        }
+                        else if (at == ActionType.Develop && !string.IsNullOrEmpty(_selectedCardId))
+                        {
+                            SubmitAction(new PlayerAction
+                            {
+                                Type = ActionType.Develop,
+                                CardId = _selectedCardId,
+                                DevelopIndustryIds = new List<string> { _selectedIndustryToBuild }
+                            });
+                        }
                     }
                 }
+                GUILayout.EndHorizontal();
             }
-            GUILayout.EndHorizontal();
 
-            // Industry selector for Build / Develop
-            GUILayout.BeginHorizontal();
-            GUILayout.Label("Industry:", GUILayout.Width(65));
+            GUILayout.Space(6);
+            GUILayout.Label("<b>2) Industry</b>", new GUIStyle(GUI.skin.label) { richText = true });
             string[] inds = { DefaultBrassConfig.CoalMine, DefaultBrassConfig.IronWorks, DefaultBrassConfig.Brewery, DefaultBrassConfig.CottonMill, DefaultBrassConfig.Manufacturer, DefaultBrassConfig.Pottery };
-            foreach (var ind in inds)
+            for (int i = 0; i < inds.Length; i += 2)
             {
-                if (GUILayout.Button(_selectedIndustryToBuild == ind ? $"[{ind}]" : ind, GUILayout.Width(105)))
-                    _selectedIndustryToBuild = ind;
+                GUILayout.BeginHorizontal();
+                for (int j = i; j < i + 2 && j < inds.Length; j++)
+                {
+                    string ind = inds[j];
+                    if (GUILayout.Button(_selectedIndustryToBuild == ind ? $"[{ind}]" : ind, GUILayout.Height(22)))
+                        _selectedIndustryToBuild = ind;
+                }
+                GUILayout.EndHorizontal();
             }
-            GUILayout.EndHorizontal();
 
-            // Hand cards
-            GUILayout.BeginHorizontal();
-            GUILayout.Label("Hand:", GUILayout.Width(45));
+            GUILayout.Space(6);
+            GUILayout.Label($"<b>3) Hand ({_view.MyHand.Count})</b>", new GUIStyle(GUI.skin.label) { richText = true });
+            _handScroll = GUILayout.BeginScrollView(_handScroll);
             for (int i = 0; i < _view.MyHand.Count; i++)
             {
                 var card = _view.MyHand[i];
                 string label = card.Kind == CardKind.WildLocation ? "WILD LOC"
                     : card.Kind == CardKind.WildIndustry ? "WILD IND"
                     : card.TargetId;
-                if (GUILayout.Button(_selectedCardId == card.CardId ? $"[{label}]" : label, GUILayout.Height(36)))
+                if (GUILayout.Button(_selectedCardId == card.CardId ? $"▶ [{label}]" : label, GUILayout.Height(26)))
                 {
                     _selectedCardId = card.CardId;
                 }
             }
-            GUILayout.EndHorizontal();
+            GUILayout.EndScrollView();
         }
     }
 }
