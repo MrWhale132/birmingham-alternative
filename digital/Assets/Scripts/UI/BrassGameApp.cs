@@ -39,6 +39,13 @@ namespace BrassEngine.UI
         private int _sidebarTab = 0; // 0 = Player Board, 1 = Players & Log
         private int _inspectedPlayerId = -1;
 
+        // Map zoom & pan state
+        private const float MinMapZoom = 0.75f;
+        private const float MaxMapZoom = 2.5f;
+        private float _mapZoom = 1.0f;
+        private Vector2 _mapPan = Vector2.zero;
+        private bool _isDraggingMap;
+
         [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.AfterSceneLoad)]
         private static void Bootstrap()
         {
@@ -328,8 +335,65 @@ namespace BrassEngine.UI
             GUILayout.EndScrollView();
         }
 
+        private void HandleMapInput(Rect mapRect)
+        {
+            Event e = Event.current;
+            if (e == null) return;
+
+            if (e.type == EventType.ScrollWheel && mapRect.Contains(e.mousePosition))
+            {
+                float oldZoom = _mapZoom;
+                float newZoom = Mathf.Clamp(_mapZoom - e.delta.y * 0.08f, MinMapZoom, MaxMapZoom);
+                if (!Mathf.Approximately(newZoom, oldZoom))
+                {
+                    Vector2 mapCenter = mapRect.center;
+                    Vector2 worldUnderCursor = (e.mousePosition - mapCenter - _mapPan) / oldZoom;
+                    _mapZoom = newZoom;
+                    _mapPan = e.mousePosition - mapCenter - worldUnderCursor * _mapZoom;
+                    ClampMapPan(mapRect);
+                }
+                e.Use();
+            }
+            else if (e.type == EventType.MouseDown && mapRect.Contains(e.mousePosition))
+            {
+                if (e.button == 0 || e.button == 1 || e.button == 2)
+                {
+                    _isDraggingMap = true;
+                }
+            }
+            else if (e.type == EventType.MouseDrag && _isDraggingMap)
+            {
+                _mapPan += e.delta;
+                ClampMapPan(mapRect);
+                e.Use();
+            }
+            else if (e.type == EventType.MouseUp)
+            {
+                _isDraggingMap = false;
+            }
+        }
+
+        private void ClampMapPan(Rect mapRect)
+        {
+            float extraX = Mathf.Max(0f, (mapRect.width * _mapZoom - mapRect.width) * 0.5f) + 60f;
+            float extraY = Mathf.Max(0f, (mapRect.height * _mapZoom - mapRect.height) * 0.5f) + 60f;
+            _mapPan.x = Mathf.Clamp(_mapPan.x, -extraX, extraX);
+            _mapPan.y = Mathf.Clamp(_mapPan.y, -extraY, extraY);
+        }
+
+        private Vector2 ToMapLocal(Rect mapRect, float normX, float normY)
+        {
+            Vector2 localCenter = new Vector2(mapRect.width * 0.5f, mapRect.height * 0.5f);
+            return localCenter + _mapPan + new Vector2((normX - 0.5f) * mapRect.width * _mapZoom, (normY - 0.5f) * mapRect.height * _mapZoom);
+        }
+
         private void DrawMapNodesAndLinks(Rect mapRect)
         {
+            HandleMapInput(mapRect);
+            ClampMapPan(mapRect);
+
+            GUI.BeginGroup(mapRect);
+
             // 1. Draw link lines first (underneath nodes)
             for (int i = 0; i < _config.Links.Count; i++)
             {
@@ -339,8 +403,8 @@ namespace BrassEngine.UI
                 var nodeB = _config.GetNode(linkCfg.NodeB);
                 if (nodeA == null || nodeB == null) continue;
 
-                Vector2 pA = new Vector2(mapRect.x + nodeA.X * mapRect.width, mapRect.y + nodeA.Y * mapRect.height);
-                Vector2 pB = new Vector2(mapRect.x + nodeB.X * mapRect.width, mapRect.y + nodeB.Y * mapRect.height);
+                Vector2 pA = ToMapLocal(mapRect, nodeA.X, nodeA.Y);
+                Vector2 pB = ToMapLocal(mapRect, nodeB.X, nodeB.Y);
 
                 Color lineColor = GetUnbuiltLinkColor(linkCfg);
                 float width = 2f;
@@ -362,8 +426,9 @@ namespace BrassEngine.UI
             for (int i = 0; i < _config.Nodes.Count; i++)
             {
                 var node = _config.Nodes[i];
-                float nx = mapRect.x + node.X * mapRect.width;
-                float ny = mapRect.y + node.Y * mapRect.height;
+                Vector2 pos = ToMapLocal(mapRect, node.X, node.Y);
+                float nx = pos.x;
+                float ny = pos.y;
 
                 var merchantPort = node.IsMerchant
                     ? _view.MerchantPorts.Find(mp => mp.NodeId == node.NodeId)
@@ -511,8 +576,9 @@ namespace BrassEngine.UI
                 var nodeB = _config.GetNode(linkCfg.NodeB);
                 if (nodeA == null || nodeB == null) continue;
 
-                float mx = mapRect.x + ((nodeA.X + nodeB.X) * 0.5f) * mapRect.width;
-                float my = mapRect.y + ((nodeA.Y + nodeB.Y) * 0.5f) * mapRect.height;
+                Vector2 mid = ToMapLocal(mapRect, (nodeA.X + nodeB.X) * 0.5f, (nodeA.Y + nodeB.Y) * 0.5f);
+                float mx = mid.x;
+                float my = mid.y;
 
                 bool isBuilt = linkState != null && linkState.IsBuilt;
                 bool allowedNow = IsLinkAllowedInCurrentEra(linkCfg);
@@ -550,6 +616,30 @@ namespace BrassEngine.UI
                 }
                 GUI.backgroundColor = prevBg;
             }
+
+            // 4. Zoom HUD in top-left of map window
+            GUILayout.BeginArea(new Rect(8, 8, 215, 28));
+            GUILayout.BeginHorizontal();
+            if (GUILayout.Button("-", GUILayout.Width(26)))
+            {
+                _mapZoom = Mathf.Clamp(_mapZoom - 0.2f, MinMapZoom, MaxMapZoom);
+                ClampMapPan(mapRect);
+            }
+            GUILayout.Label($"Zoom: {Mathf.RoundToInt(_mapZoom * 100f)}%", GUILayout.Width(76));
+            if (GUILayout.Button("+", GUILayout.Width(26)))
+            {
+                _mapZoom = Mathf.Clamp(_mapZoom + 0.2f, MinMapZoom, MaxMapZoom);
+                ClampMapPan(mapRect);
+            }
+            if (GUILayout.Button("Reset", GUILayout.Width(52)))
+            {
+                _mapZoom = 1.0f;
+                _mapPan = Vector2.zero;
+            }
+            GUILayout.EndHorizontal();
+            GUILayout.EndArea();
+
+            GUI.EndGroup();
         }
 
         private string FormatMerchantReward(MerchantRewardType rewardType, int amount)
