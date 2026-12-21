@@ -11,12 +11,24 @@ namespace BrassEngine.Core
     }
 
     [Serializable]
+    public class MerchantTileConfig
+    {
+        public string TileId;
+        // 0 to 3 industry IDs that can be sold to this tile; empty = blank tile (no beer)
+        public List<string> AcceptedIndustries = new List<string>();
+    }
+
+    [Serializable]
     public class MapNodeConfig
     {
         public string NodeId;
         public string Name;
         public bool IsMerchant;
+        public int MerchantLinkVp = 2;
+        public MerchantRewardType MerchantRewardType = MerchantRewardType.None;
+        public int MerchantRewardAmount;
         public List<string> MerchantAcceptedIndustries = new List<string>();
+        public List<MerchantTileConfig> MerchantTiles = new List<MerchantTileConfig>(); // 0, 1, or 2 tiles
         public float X;
         public float Y;
         public List<SlotConfig> Slots = new List<SlotConfig>();

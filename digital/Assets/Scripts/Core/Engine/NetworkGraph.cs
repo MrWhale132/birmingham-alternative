@@ -121,10 +121,48 @@ namespace BrassEngine.Core
                 var node = config.Nodes[i];
                 if (!node.IsMerchant || !reachable.Contains(node.NodeId)) continue;
 
-                if (string.IsNullOrEmpty(requiredIndustryId) || node.MerchantAcceptedIndustries.Contains(requiredIndustryId))
+                if (string.IsNullOrEmpty(requiredIndustryId))
+                    return true;
+
+                // Check MerchantTiles in state first (if configured), otherwise fallback to MerchantAcceptedIndustries
+                bool hasMerchantTilesForNode = false;
+                for (int m = 0; m < state.MerchantTiles.Count; m++)
+                {
+                    var mt = state.MerchantTiles[m];
+                    if (mt.NodeId != node.NodeId) continue;
+                    hasMerchantTilesForNode = true;
+                    if (mt.AcceptedIndustries != null && mt.AcceptedIndustries.Contains(requiredIndustryId))
+                        return true;
+                }
+
+                if (!hasMerchantTilesForNode && node.MerchantAcceptedIndustries.Contains(requiredIndustryId))
                     return true;
             }
             return false;
+        }
+
+        public static List<MerchantPortState> GetConnectedMerchantPortsAccepting(GameState state, GameConfig config, string startNodeId, string requiredIndustryId)
+        {
+            var result = new List<MerchantPortState>();
+            var reachable = GetReachableNodes(state, config, startNodeId);
+            for (int p = 0; p < state.MerchantPorts.Count; p++)
+            {
+                var port = state.MerchantPorts[p];
+                if (!reachable.Contains(port.NodeId)) continue;
+
+                bool accepts = false;
+                for (int m = 0; m < state.MerchantTiles.Count; m++)
+                {
+                    var mt = state.MerchantTiles[m];
+                    if (mt.NodeId == port.NodeId && mt.AcceptedIndustries != null && mt.AcceptedIndustries.Contains(requiredIndustryId))
+                    {
+                        accepts = true;
+                        break;
+                    }
+                }
+                if (accepts) result.Add(port);
+            }
+            return result;
         }
 
         public static int CalculateLinkVictoryPoints(GameState state, GameConfig config, MapLinkConfig linkCfg)
@@ -139,7 +177,7 @@ namespace BrassEngine.Core
         {
             var nodeCfg = config.GetNode(nodeId);
             if (nodeCfg == null) return 0;
-            if (nodeCfg.IsMerchant) return 2; // Classic Brass port link VP
+            if (nodeCfg.IsMerchant) return nodeCfg.MerchantLinkVp;
 
             int vp = 0;
             for (int i = 0; i < state.Slots.Count; i++)

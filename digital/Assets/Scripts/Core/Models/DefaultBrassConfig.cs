@@ -98,8 +98,14 @@ namespace BrassEngine.Core
                 MakeCity("redditch", "Redditch", 0.54f, 0.74f,
                     Slot("red_1", Manufacturer, CoalMine),
                     Slot("red_2", IronWorks)),
-                MakeMerchant("port_north", "Nottingham Port", 0.84f, 0.22f, CottonMill, Manufacturer, Pottery),
-                MakeMerchant("port_south", "Gloucester Port", 0.16f, 0.82f, CottonMill, Manufacturer, Pottery)
+                MakeMerchant("port_north", "Nottingham Port", 0.84f, 0.22f, 2,
+                    MerchantRewardType.VictoryPoints, 3,
+                    MerchantTile("mt_n1", CottonMill, Manufacturer),
+                    MerchantTile("mt_n2", Pottery)),
+                MakeMerchant("port_south", "Gloucester Port", 0.16f, 0.82f, 2,
+                    MerchantRewardType.Money, 5,
+                    MerchantTile("mt_s1", CottonMill, Pottery),
+                    MerchantTile("mt_s2")) // Empty merchant tile -> no beer for this slot
             });
 
             // 3. Map Links
@@ -150,16 +156,40 @@ namespace BrassEngine.Core
             };
         }
 
-        private static MapNodeConfig MakeMerchant(string id, string name, float x, float y, params string[] accepted)
+        private static MapNodeConfig MakeMerchant(string id, string name, float x, float y, int linkVp, MerchantRewardType rewardType, int rewardAmount, params MerchantTileConfig[] tiles)
         {
+            var accepted = new List<string>();
+            for (int i = 0; i < tiles.Length; i++)
+            {
+                for (int j = 0; j < tiles[i].AcceptedIndustries.Count; j++)
+                {
+                    string ind = tiles[i].AcceptedIndustries[j];
+                    if (!string.IsNullOrEmpty(ind) && !accepted.Contains(ind))
+                        accepted.Add(ind);
+                }
+            }
+
             return new MapNodeConfig
             {
                 NodeId = id,
                 Name = name,
                 IsMerchant = true,
+                MerchantLinkVp = linkVp,
+                MerchantRewardType = rewardType,
+                MerchantRewardAmount = rewardAmount,
                 X = x,
                 Y = y,
-                MerchantAcceptedIndustries = new List<string>(accepted)
+                MerchantAcceptedIndustries = accepted,
+                MerchantTiles = new List<MerchantTileConfig>(tiles)
+            };
+        }
+
+        private static MerchantTileConfig MerchantTile(string id, params string[] acceptedIndustries)
+        {
+            return new MerchantTileConfig
+            {
+                TileId = id,
+                AcceptedIndustries = new List<string>(acceptedIndustries)
             };
         }
 

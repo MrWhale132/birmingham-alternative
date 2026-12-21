@@ -363,12 +363,37 @@ namespace BrassEngine.UI
                 float nx = mapRect.x + node.X * mapRect.width;
                 float ny = mapRect.y + node.Y * mapRect.height;
 
-                float boxW = node.IsMerchant ? 130 : 145;
-                float boxH = node.IsMerchant ? 34 : 24 + node.Slots.Count * 22;
+                var merchantPort = node.IsMerchant
+                    ? _view.MerchantPorts.Find(mp => mp.NodeId == node.NodeId)
+                    : null;
+                var merchantTiles = node.IsMerchant
+                    ? _view.MerchantTiles.FindAll(mt => mt.NodeId == node.NodeId)
+                    : null;
+
+                float boxW = node.IsMerchant ? 175 : 145;
+                float boxH = node.IsMerchant
+                    ? 46 + (merchantTiles != null ? merchantTiles.Count * 20 : 0)
+                    : 24 + node.Slots.Count * 22;
                 Rect nodeRect = new Rect(nx - boxW * 0.5f, ny - boxH * 0.5f, boxW, boxH);
 
                 GUILayout.BeginArea(nodeRect, GUI.skin.box);
-                GUILayout.Label(node.IsMerchant ? $"⚓ {node.Name}" : node.Name);
+                GUILayout.Label(node.IsMerchant ? $"⚓ {node.Name} [Lnk:{node.MerchantLinkVp}]" : node.Name);
+
+                if (node.IsMerchant && merchantPort != null)
+                {
+                    string rewardText = FormatMerchantReward(merchantPort.RewardType, merchantPort.RewardAmount);
+                    GUILayout.Label($"  🍺x{merchantPort.BeerCount} | Bonus: {rewardText}", GUILayout.Height(18));
+                }
+
+                if (node.IsMerchant && merchantTiles != null)
+                {
+                    for (int m = 0; m < merchantTiles.Count; m++)
+                    {
+                        var mt = merchantTiles[m];
+                        string accepted = mt.IsEmpty ? "(empty)" : string.Join(", ", mt.AcceptedIndustries);
+                        GUILayout.Label($"  Tile {m + 1}: {accepted}", GUILayout.Height(18));
+                    }
+                }
                 for (int s = 0; s < node.Slots.Count; s++)
                 {
                     var slotCfg = node.Slots[s];
@@ -458,6 +483,18 @@ namespace BrassEngine.UI
                     }
                 }
                 GUI.backgroundColor = prevBg;
+            }
+        }
+
+        private string FormatMerchantReward(MerchantRewardType rewardType, int amount)
+        {
+            switch (rewardType)
+            {
+                case MerchantRewardType.Money: return $"+£{amount}";
+                case MerchantRewardType.VictoryPoints: return $"+{amount}VP";
+                case MerchantRewardType.IncomeSteps: return $"+{amount}inc";
+                case MerchantRewardType.FreeDevelop: return "+Dev";
+                default: return "";
             }
         }
 

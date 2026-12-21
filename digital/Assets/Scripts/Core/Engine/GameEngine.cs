@@ -39,6 +39,35 @@ namespace BrassEngine.Core
                         Tile = null
                     });
                 }
+
+                if (node.IsMerchant)
+                {
+                    int nonEmptyTiles = 0;
+                    if (node.MerchantTiles != null)
+                    {
+                        int count = Math.Min(2, node.MerchantTiles.Count);
+                        for (int m = 0; m < count; m++)
+                        {
+                            var mt = node.MerchantTiles[m];
+                            var tileState = new MerchantTileState
+                            {
+                                TileId = mt.TileId,
+                                NodeId = node.NodeId,
+                                AcceptedIndustries = new List<string>(mt.AcceptedIndustries)
+                            };
+                            state.MerchantTiles.Add(tileState);
+                            if (!tileState.IsEmpty) nonEmptyTiles++;
+                        }
+                    }
+
+                    state.MerchantPorts.Add(new MerchantPortState
+                    {
+                        NodeId = node.NodeId,
+                        BeerCount = nonEmptyTiles,
+                        RewardType = node.MerchantRewardType,
+                        RewardAmount = node.MerchantRewardAmount
+                    });
+                }
             }
 
             // Initialize links
@@ -419,14 +448,60 @@ namespace BrassEngine.Core
 
                 if (indCfg.SellBeerCost > 0)
                 {
-                    string beerErr = ConsumeBeer(state, config, player, slot.NodeId, indCfg.SellBeerCost);
-                    if (beerErr != null) return beerErr;
+                    int remainingBeer = indCfg.SellBeerCost;
+                    var ports = NetworkGraph.GetConnectedMerchantPortsAccepting(state, config, slot.NodeId, slot.Tile.IndustryId);
+                    for (int p = 0; p < ports.Count && remainingBeer > 0; p++)
+                    {
+                        var port = ports[p];
+                        if (port.BeerCount <= 0) continue;
+
+                        port.BeerCount--;
+                        remainingBeer--;
+                        GrantMerchantReward(state, player, port);
+                    }
+
+                    if (remainingBeer > 0)
+                    {
+                        string beerErr = ConsumeBeer(state, config, player, slot.NodeId, remainingBeer);
+                        if (beerErr != null) return beerErr;
+                    }
                 }
 
                 FlipTile(state, config, slot.Tile);
                 state.ActionLog.Add($"{player.Name} sold {indCfg.DisplayName} (L{indCfg.Level}) in {slot.NodeId}.");
             }
             return null;
+        }
+
+        private static void GrantMerchantReward(GameState state, PlayerState player, MerchantPortState port)
+        {
+            switch (port.RewardType)
+            {
+                case MerchantRewardType.Money:
+                    player.Money += port.RewardAmount;
+                    state.ActionLog.Add($"{player.Name} claimed {port.NodeId} Beer bonus: +£{port.RewardAmount}.");
+                    break;
+                case MerchantRewardType.VictoryPoints:
+                    player.VictoryPoints += port.RewardAmount;
+                    state.ActionLog.Add($"{player.Name} claimed {port.NodeId} Beer bonus: +{port.RewardAmount} VP.");
+                    break;
+                case MerchantRewardType.IncomeSteps:
+                    player.IncomeIndex = IncomeTrack.Advance(player.IncomeIndex, port.RewardAmount);
+                    state.ActionLog.Add($"{player.Name} claimed {port.NodeId} Beer bonus: +{port.RewardAmount} income steps.");
+                    break;
+                case MerchantRewardType.FreeDevelop:
+                    for (int i = 0; i < player.IndustryStacks.Count; i++)
+                    {
+                        if (player.IndustryStacks[i].RemainingLevels.Count > 0)
+                        {
+                            int lvl = player.IndustryStacks[i].RemainingLevels[0];
+                            player.IndustryStacks[i].RemainingLevels.RemoveAt(0);
+                            state.ActionLog.Add($"{player.Name} claimed {port.NodeId} Beer bonus: free develop ({player.IndustryStacks[i].IndustryId} L{lvl}).");
+                            break;
+                        }
+                    }
+                    break;
+            }
         }
 
         private static string ExecuteLoan(GameState state, GameConfig config, PlayerState player)

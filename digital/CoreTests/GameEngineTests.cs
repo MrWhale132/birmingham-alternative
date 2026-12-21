@@ -144,6 +144,10 @@ namespace CoreTests
             state.GetLinkState("l_wor_portS").IsBuilt = true;
             state.GetLinkState("l_wor_portS").OwnerPlayerId = 0;
 
+            // Mark Merchant Beer on port_south as already used so Brewery beer is consumed
+            var southPort = state.MerchantPorts.Find(p => p.NodeId == "port_south");
+            if (southPort != null) southPort.BeerCount = 0;
+
             var res = GameEngine.ApplyAction(state, cfg, 0, new PlayerAction
             {
                 Type = ActionType.Sell,
@@ -154,6 +158,45 @@ namespace CoreTests
             Assert.True(res.Success, res.Error);
             Assert.True(res.State.GetSlot("wor_1").Tile.IsFlipped);
             Assert.True(res.State.GetSlot("wor_2").Tile.IsFlipped); // Beer depleted -> Brewery also flipped!
+        }
+
+        [Fact]
+        public void SellAction_UsesPortBeerAndGrantsPortReward()
+        {
+            var cfg = DefaultBrassConfig.Create();
+            var state = GameEngine.CreateNewGame(cfg, new List<string> { "Alice", "Bob" }, seed: 42);
+
+            // port_south has 1 non-empty tile (mt_s1) and 1 empty tile (mt_s2) -> BeerCount should be 1!
+            var southBefore = state.MerchantPorts.Find(p => p.NodeId == "port_south");
+            Assert.NotNull(southBefore);
+            Assert.Equal(1, southBefore.BeerCount);
+
+            // Place Alice's Cotton Mill L1 in Worcester and link to Gloucester Port (no Brewery needed!)
+            state.GetSlot("wor_1").Tile = new PlacedTile
+            {
+                TileId = "t1",
+                OwnerPlayerId = 0,
+                IndustryId = DefaultBrassConfig.CottonMill,
+                Level = 1,
+                IsFlipped = false
+            };
+            state.GetLinkState("l_wor_portS").IsBuilt = true;
+            state.GetLinkState("l_wor_portS").OwnerPlayerId = 0;
+
+            int moneyBefore = state.Players[0].Money;
+            var res = GameEngine.ApplyAction(state, cfg, 0, new PlayerAction
+            {
+                Type = ActionType.Sell,
+                CardId = state.Players[0].Hand[0].CardId,
+                SellSlotIds = new List<string> { "wor_1" }
+            });
+
+            Assert.True(res.Success, res.Error);
+            Assert.True(res.State.GetSlot("wor_1").Tile.IsFlipped);
+            Assert.Equal(moneyBefore + 5, res.State.GetPlayer(0).Money); // port_south grants +£5
+            var southAfter = res.State.MerchantPorts.Find(p => p.NodeId == "port_south");
+            Assert.NotNull(southAfter);
+            Assert.Equal(0, southAfter.BeerCount);
         }
 
         [Fact]

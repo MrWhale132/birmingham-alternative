@@ -89,6 +89,46 @@ namespace BrassEngine.Core
     }
 
     [Serializable]
+    public class MerchantTileState
+    {
+        public string TileId;
+        public string NodeId;
+        public List<string> AcceptedIndustries = new List<string>();
+
+        public bool IsEmpty => AcceptedIndustries == null || AcceptedIndustries.Count == 0;
+
+        public MerchantTileState Clone()
+        {
+            return new MerchantTileState
+            {
+                TileId = TileId,
+                NodeId = NodeId,
+                AcceptedIndustries = new List<string>(AcceptedIndustries)
+            };
+        }
+    }
+
+    [Serializable]
+    public class MerchantPortState
+    {
+        public string NodeId;
+        public int BeerCount;
+        public MerchantRewardType RewardType;
+        public int RewardAmount;
+
+        public MerchantPortState Clone()
+        {
+            return new MerchantPortState
+            {
+                NodeId = NodeId,
+                BeerCount = BeerCount,
+                RewardType = RewardType,
+                RewardAmount = RewardAmount
+            };
+        }
+    }
+
+    [Serializable]
     public class PlayerIndustryStack
     {
         public string IndustryId;
@@ -164,6 +204,8 @@ namespace BrassEngine.Core
         public int MarketIron;
         public List<SlotState> Slots = new List<SlotState>();
         public List<LinkState> Links = new List<LinkState>();
+        public List<MerchantPortState> MerchantPorts = new List<MerchantPortState>();
+        public List<MerchantTileState> MerchantTiles = new List<MerchantTileState>();
         public List<PlayerState> Players = new List<PlayerState>();
         public List<string> ActionLog = new List<string>();
         public int NextTileSequence = 1;
@@ -226,6 +268,8 @@ namespace BrassEngine.Core
             for (int i = 0; i < DrawDeck.Count; i++) copy.DrawDeck.Add(DrawDeck[i].Clone());
             for (int i = 0; i < Slots.Count; i++) copy.Slots.Add(Slots[i].Clone());
             for (int i = 0; i < Links.Count; i++) copy.Links.Add(Links[i].Clone());
+            for (int i = 0; i < MerchantPorts.Count; i++) copy.MerchantPorts.Add(MerchantPorts[i].Clone());
+            for (int i = 0; i < MerchantTiles.Count; i++) copy.MerchantTiles.Add(MerchantTiles[i].Clone());
             for (int i = 0; i < Players.Count; i++) copy.Players.Add(Players[i].Clone());
             return copy;
         }

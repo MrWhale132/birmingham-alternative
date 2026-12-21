@@ -38,6 +38,8 @@ namespace BrassEngine.Core
         public int MarketIron;
         public List<SlotState> Slots = new List<SlotState>();
         public List<LinkState> Links = new List<LinkState>();
+        public List<MerchantPortState> MerchantPorts = new List<MerchantPortState>();
+        public List<MerchantTileState> MerchantTiles = new List<MerchantTileState>();
         public List<PublicPlayerSummary> Players = new List<PublicPlayerSummary>();
         public List<Card> MyHand = new List<Card>();
         public List<string> ActionLog = new List<string>();
@@ -62,6 +64,8 @@ namespace BrassEngine.Core
 
             for (int i = 0; i < state.Slots.Count; i++) view.Slots.Add(state.Slots[i].Clone());
             for (int i = 0; i < state.Links.Count; i++) view.Links.Add(state.Links[i].Clone());
+            for (int i = 0; i < state.MerchantPorts.Count; i++) view.MerchantPorts.Add(state.MerchantPorts[i].Clone());
+            for (int i = 0; i < state.MerchantTiles.Count; i++) view.MerchantTiles.Add(state.MerchantTiles[i].Clone());
 
             for (int i = 0; i < state.Players.Count; i++)
             {

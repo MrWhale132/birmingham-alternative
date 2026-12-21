@@ -54,4 +54,14 @@ namespace BrassEngine.Core
         Playing = 1,
         GameOver = 2
     }
+
+    [Serializable]
+    public enum MerchantRewardType
+    {
+        None = 0,
+        Money = 1,
+        VictoryPoints = 2,
+        IncomeSteps = 3,
+        FreeDevelop = 4
+    }
 }
