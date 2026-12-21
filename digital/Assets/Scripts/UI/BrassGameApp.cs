@@ -340,14 +340,14 @@ namespace BrassEngine.UI
                 Vector2 pA = new Vector2(mapRect.x + nodeA.X * mapRect.width, mapRect.y + nodeA.Y * mapRect.height);
                 Vector2 pB = new Vector2(mapRect.x + nodeB.X * mapRect.width, mapRect.y + nodeB.Y * mapRect.height);
 
-                Color lineColor = new Color(0.45f, 0.42f, 0.38f, 0.7f);
+                Color lineColor = GetUnbuiltLinkColor(linkCfg);
                 float width = 2f;
                 if (linkState != null && linkState.IsBuilt)
                 {
                     lineColor = GetPlayerColor(linkState.OwnerPlayerId);
                     width = 4f;
                 }
-                else if (_pendingAction == ActionType.Network)
+                else if (_pendingAction == ActionType.Network && IsLinkAllowedInCurrentEra(linkCfg))
                 {
                     lineColor = new Color(0.95f, 0.8f, 0.25f, 0.9f);
                     width = 3f;
@@ -424,14 +424,20 @@ namespace BrassEngine.UI
                 float my = mapRect.y + ((nodeA.Y + nodeB.Y) * 0.5f) * mapRect.height;
 
                 bool isBuilt = linkState != null && linkState.IsBuilt;
+                bool allowedNow = IsLinkAllowedInCurrentEra(linkCfg);
+                string eraShort = linkCfg.AllowedEras == LinkEraMask.CanalOnly ? "C"
+                    : (linkCfg.AllowedEras == LinkEraMask.RailOnly ? "R" : "C/R");
                 string label = isBuilt
                     ? $"P{linkState.OwnerPlayerId}:{linkState.EraBuilt}"
-                    : (_pendingAction == ActionType.Network ? "+Link" : "·");
-                float btnW = isBuilt ? 64 : (_pendingAction == ActionType.Network ? 48 : 24);
+                    : (!allowedNow ? $"({eraShort})"
+                    : (_pendingAction == ActionType.Network ? (_view.Era == Era.Canal ? "+Canal" : "+Rail") : eraShort));
+                float btnW = isBuilt ? 64 : (_pendingAction == ActionType.Network && allowedNow ? 54 : 34);
 
                 Color prevBg = GUI.backgroundColor;
-                if (!isBuilt && _pendingAction == ActionType.Network)
+                if (!isBuilt && _pendingAction == ActionType.Network && allowedNow)
                     GUI.backgroundColor = new Color(0.95f, 0.8f, 0.25f);
+                else if (!isBuilt && !allowedNow)
+                    GUI.backgroundColor = new Color(0.25f, 0.25f, 0.25f, 0.6f);
 
                 if (GUI.Button(new Rect(mx - btnW * 0.5f, my - 11, btnW, 22), label))
                 {
@@ -453,6 +459,23 @@ namespace BrassEngine.UI
                 }
                 GUI.backgroundColor = prevBg;
             }
+        }
+
+        private bool IsLinkAllowedInCurrentEra(MapLinkConfig linkCfg)
+        {
+            if (_view == null || linkCfg == null) return false;
+            return _view.Era == Era.Canal
+                ? (linkCfg.AllowedEras & LinkEraMask.CanalOnly) != 0
+                : (linkCfg.AllowedEras & LinkEraMask.RailOnly) != 0;
+        }
+
+        private Color GetUnbuiltLinkColor(MapLinkConfig linkCfg)
+        {
+            if (linkCfg.AllowedEras == LinkEraMask.CanalOnly)
+                return new Color(0.30f, 0.65f, 0.85f, 0.65f);
+            if (linkCfg.AllowedEras == LinkEraMask.RailOnly)
+                return new Color(0.80f, 0.45f, 0.25f, 0.65f);
+            return new Color(0.45f, 0.42f, 0.38f, 0.7f);
         }
 
         private Color GetPlayerColor(int playerId)

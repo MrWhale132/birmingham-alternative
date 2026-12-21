@@ -157,6 +157,44 @@ namespace CoreTests
         }
 
         [Fact]
+        public void NetworkAction_EnforcesCanalOnlyAndRailOnlyLinks()
+        {
+            var cfg = DefaultBrassConfig.Create();
+            var state = GameEngine.CreateNewGame(cfg, new List<string> { "Alice", "Bob" }, seed: 42);
+
+            // Canal Era: RailOnly link (l_bur_cov) must fail
+            var failRail = GameEngine.ApplyAction(state, cfg, 0, new PlayerAction
+            {
+                Type = ActionType.Network,
+                CardId = state.Players[0].Hand[0].CardId,
+                LinkId = "l_bur_cov"
+            });
+            Assert.False(failRail.Success);
+
+            // Canal Era: CanalOnly link (l_birm_red) must succeed
+            var okCanal = GameEngine.ApplyAction(state, cfg, 0, new PlayerAction
+            {
+                Type = ActionType.Network,
+                CardId = state.Players[0].Hand[0].CardId,
+                LinkId = "l_birm_red"
+            });
+            Assert.True(okCanal.Success, okCanal.Error);
+
+            // Rail Era: CanalOnly link (l_dud_wor) must fail
+            var railState = okCanal.State.Clone();
+            railState.Era = Era.Rail;
+            railState.CurrentTurnOrderIndex = 0;
+            railState.Players[0].Money = 30;
+            var failCanal = GameEngine.ApplyAction(railState, cfg, 0, new PlayerAction
+            {
+                Type = ActionType.Network,
+                CardId = railState.Players[0].Hand[0].CardId,
+                LinkId = "l_dud_wor"
+            });
+            Assert.False(failCanal.Success);
+        }
+
+        [Fact]
         public void PlayerViewState_RedactsOpponentsHands()
         {
             var cfg = DefaultBrassConfig.Create();
