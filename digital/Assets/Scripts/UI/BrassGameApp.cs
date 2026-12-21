@@ -32,6 +32,7 @@ namespace BrassEngine.UI
         private string _selectedCardId;
         private ActionType _pendingAction = ActionType.Build;
         private string _selectedIndustryToBuild = DefaultBrassConfig.CoalMine;
+        private string _pendingSellSlotId;
         private Vector2 _logScroll;
         private Vector2 _playerBoardScroll;
         private Vector2 _handScroll;
@@ -131,6 +132,7 @@ namespace BrassEngine.UI
         private void ClearSelection()
         {
             _selectedCardId = null;
+            _pendingSellSlotId = null;
         }
 
         private void OnGUI()
@@ -370,9 +372,10 @@ namespace BrassEngine.UI
                     ? _view.MerchantTiles.FindAll(mt => mt.NodeId == node.NodeId)
                     : null;
 
+                bool awaitingBeerSource = _pendingAction == ActionType.Sell && !string.IsNullOrEmpty(_pendingSellSlotId);
                 float boxW = node.IsMerchant ? 175 : 145;
                 float boxH = node.IsMerchant
-                    ? 46 + (merchantTiles != null ? merchantTiles.Count * 20 : 0)
+                    ? 46 + (merchantTiles != null ? merchantTiles.Count * 20 : 0) + (awaitingBeerSource && merchantPort != null && merchantPort.BeerCount > 0 ? 22 : 0)
                     : 24 + node.Slots.Count * 22;
                 Rect nodeRect = new Rect(nx - boxW * 0.5f, ny - boxH * 0.5f, boxW, boxH);
 
@@ -383,6 +386,23 @@ namespace BrassEngine.UI
                 {
                     string rewardText = FormatMerchantReward(merchantPort.RewardType, merchantPort.RewardAmount);
                     GUILayout.Label($"  🍺x{merchantPort.BeerCount} | Bonus: {rewardText}", GUILayout.Height(18));
+                    if (awaitingBeerSource && merchantPort.BeerCount > 0)
+                    {
+                        Color prevBg = GUI.backgroundColor;
+                        GUI.backgroundColor = new Color(0.95f, 0.8f, 0.25f);
+                        if (GUILayout.Button("Use Port 🍺", GUILayout.Height(18)))
+                        {
+                            SubmitAction(new PlayerAction
+                            {
+                                Type = ActionType.Sell,
+                                CardId = _selectedCardId,
+                                SellSlotIds = new List<string> { _pendingSellSlotId },
+                                BeerSourcePortNodeId = node.NodeId
+                            });
+                            _pendingSellSlotId = null;
+                        }
+                        GUI.backgroundColor = prevBg;
+                    }
                 }
 
                 if (node.IsMerchant && merchantTiles != null)
@@ -402,7 +422,18 @@ namespace BrassEngine.UI
                         ? $"P{slotState.Tile.OwnerPlayerId} {slotState.Tile.IndustryId} L{slotState.Tile.Level}{(slotState.Tile.IsFlipped ? "★" : $"({slotState.Tile.RemainingResource})")}"
                         : string.Join("/", slotCfg.AllowedIndustries);
 
-                    if (GUILayout.Button(slotText, GUILayout.Height(18)))
+                    bool isSelectableBeer = awaitingBeerSource && slotState != null && slotState.HasTile && !slotState.Tile.IsFlipped && slotState.Tile.RemainingResource > 0;
+                    if (isSelectableBeer)
+                    {
+                        var beerCfg = _config.GetIndustryLevel(slotState.Tile.IndustryId, slotState.Tile.Level);
+                        isSelectableBeer = beerCfg != null && beerCfg.ProducesResource == ResourceType.Beer;
+                    }
+
+                    Color prevSlotBg = GUI.backgroundColor;
+                    if (isSelectableBeer) GUI.backgroundColor = new Color(0.95f, 0.8f, 0.25f);
+                    else if (awaitingBeerSource && _pendingSellSlotId == slotCfg.SlotId) GUI.backgroundColor = new Color(0.35f, 0.75f, 0.45f);
+
+                    if (GUILayout.Button(isSelectableBeer ? $"🍺 {slotText}" : slotText, GUILayout.Height(18)))
                     {
                         if (string.IsNullOrEmpty(_selectedCardId))
                         {
@@ -420,18 +451,53 @@ namespace BrassEngine.UI
                         }
                         else if (_pendingAction == ActionType.Sell)
                         {
-                            SubmitAction(new PlayerAction
+                            if (string.IsNullOrEmpty(_pendingSellSlotId))
                             {
-                                Type = ActionType.Sell,
-                                CardId = _selectedCardId,
-                                SellSlotIds = new List<string> { slotCfg.SlotId }
-                            });
+                                if (slotState == null || !slotState.HasTile || slotState.Tile.OwnerPlayerId != _view.ViewerPlayerId || slotState.Tile.IsFlipped)
+                                {
+                                    _statusMessage = "Select one of your unflipped sellable industry tiles first.";
+                                }
+                                else
+                                {
+                                    var sellCfg = _config.GetIndustryLevel(slotState.Tile.IndustryId, slotState.Tile.Level);
+                                    if (sellCfg != null && !sellCfg.CanSell)
+                                    {
+                                        _statusMessage = $"{sellCfg.DisplayName} cannot be sold.";
+                                    }
+                                    else if (sellCfg != null && sellCfg.SellBeerCost == 0)
+                                    {
+                                        SubmitAction(new PlayerAction
+                                        {
+                                            Type = ActionType.Sell,
+                                            CardId = _selectedCardId,
+                                            SellSlotIds = new List<string> { slotCfg.SlotId }
+                                        });
+                                    }
+                                    else
+                                    {
+                                        _pendingSellSlotId = slotCfg.SlotId;
+                                        _statusMessage = "Step 2: Click a Beer source on the map (your Brewery anywhere, or connected Brewery / Port 🍺).";
+                                    }
+                                }
+                            }
+                            else
+                            {
+                                SubmitAction(new PlayerAction
+                                {
+                                    Type = ActionType.Sell,
+                                    CardId = _selectedCardId,
+                                    SellSlotIds = new List<string> { _pendingSellSlotId },
+                                    BeerSourceSlotId = slotCfg.SlotId
+                                });
+                                _pendingSellSlotId = null;
+                            }
                         }
                         else
                         {
                             _statusMessage = $"Current action is {_pendingAction}. Click a link for Network, or switch to Build/Sell.";
                         }
                     }
+                    GUI.backgroundColor = prevSlotBg;
                 }
                 GUILayout.EndArea();
             }
@@ -561,6 +627,7 @@ namespace BrassEngine.UI
                     if (GUILayout.Button(_pendingAction == at ? $"[{actions[j]}]" : actions[j], GUILayout.Height(24)))
                     {
                         _pendingAction = at;
+                        if (at != ActionType.Sell) _pendingSellSlotId = null;
                         if ((at == ActionType.Loan || at == ActionType.Pass) && !string.IsNullOrEmpty(_selectedCardId))
                         {
                             SubmitAction(new PlayerAction { Type = at, CardId = _selectedCardId });

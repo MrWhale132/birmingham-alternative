@@ -449,15 +449,62 @@ namespace BrassEngine.Core
                 if (indCfg.SellBeerCost > 0)
                 {
                     int remainingBeer = indCfg.SellBeerCost;
-                    var ports = NetworkGraph.GetConnectedMerchantPortsAccepting(state, config, slot.NodeId, slot.Tile.IndustryId);
-                    for (int p = 0; p < ports.Count && remainingBeer > 0; p++)
-                    {
-                        var port = ports[p];
-                        if (port.BeerCount <= 0) continue;
 
-                        port.BeerCount--;
+                    if (!string.IsNullOrEmpty(action.BeerSourcePortNodeId))
+                    {
+                        var ports = NetworkGraph.GetConnectedMerchantPortsAccepting(state, config, slot.NodeId, slot.Tile.IndustryId);
+                        MerchantPortState chosenPort = null;
+                        for (int p = 0; p < ports.Count; p++)
+                        {
+                            if (ports[p].NodeId == action.BeerSourcePortNodeId)
+                            {
+                                chosenPort = ports[p];
+                                break;
+                            }
+                        }
+                        if (chosenPort == null)
+                            return $"Port {action.BeerSourcePortNodeId} is not connected or does not accept {slot.Tile.IndustryId}.";
+                        if (chosenPort.BeerCount <= 0)
+                            return $"Port {action.BeerSourcePortNodeId} has no Beer left.";
+
+                        chosenPort.BeerCount--;
                         remainingBeer--;
-                        GrantMerchantReward(state, player, port);
+                        GrantMerchantReward(state, player, chosenPort);
+                    }
+                    else if (!string.IsNullOrEmpty(action.BeerSourceSlotId))
+                    {
+                        var beerSlot = state.GetSlot(action.BeerSourceSlotId);
+                        if (beerSlot == null || beerSlot.Tile == null || beerSlot.Tile.IsFlipped || beerSlot.Tile.RemainingResource <= 0)
+                            return "Selected Beer source slot has no available Beer.";
+                        var beerInd = config.GetIndustryLevel(beerSlot.Tile.IndustryId, beerSlot.Tile.Level);
+                        if (beerInd == null || beerInd.ProducesResource != ResourceType.Beer)
+                            return "Selected slot is not a Brewery.";
+
+                        bool isOwn = beerSlot.Tile.OwnerPlayerId == player.PlayerId;
+                        if (!isOwn)
+                        {
+                            var reachable = NetworkGraph.GetReachableNodes(state, config, slot.NodeId);
+                            if (!reachable.Contains(beerSlot.NodeId))
+                                return "Opponent's Brewery must be connected by a path of built links.";
+                        }
+
+                        beerSlot.Tile.RemainingResource--;
+                        remainingBeer--;
+                        if (beerSlot.Tile.RemainingResource == 0)
+                            FlipTile(state, config, beerSlot.Tile);
+                    }
+                    else
+                    {
+                        var ports = NetworkGraph.GetConnectedMerchantPortsAccepting(state, config, slot.NodeId, slot.Tile.IndustryId);
+                        for (int p = 0; p < ports.Count && remainingBeer > 0; p++)
+                        {
+                            var port = ports[p];
+                            if (port.BeerCount <= 0) continue;
+
+                            port.BeerCount--;
+                            remainingBeer--;
+                            GrantMerchantReward(state, player, port);
+                        }
                     }
 
                     if (remainingBeer > 0)

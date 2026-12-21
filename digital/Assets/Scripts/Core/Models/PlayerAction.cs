@@ -22,6 +22,8 @@ namespace BrassEngine.Core
 
         // Sell
         public List<string> SellSlotIds = new List<string>();
+        public string BeerSourceSlotId;     // Optional: specific Brewery slot on the map
+        public string BeerSourcePortNodeId; // Optional: specific connected Merchant Port node
 
         // Scout
         public List<string> ScoutExtraDiscardCardIds = new List<string>();

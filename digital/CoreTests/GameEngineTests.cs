@@ -200,6 +200,76 @@ namespace CoreTests
         }
 
         [Fact]
+        public void SellAction_ExplicitBeerSource_OwnAnywhereAndConnectedOpponent()
+        {
+            var cfg = DefaultBrassConfig.Create();
+            var state = GameEngine.CreateNewGame(cfg, new List<string> { "Alice", "Bob" }, seed: 42);
+
+            // Alice's Cotton Mill in Worcester linked to Gloucester Port
+            state.GetSlot("wor_1").Tile = new PlacedTile
+            {
+                TileId = "t_cm",
+                OwnerPlayerId = 0,
+                IndustryId = DefaultBrassConfig.CottonMill,
+                Level = 1,
+                IsFlipped = false
+            };
+            state.GetLinkState("l_wor_portS").IsBuilt = true;
+            state.GetLinkState("l_wor_portS").OwnerPlayerId = 0;
+
+            // Alice's own Brewery in Burton (COMPLETELY DISCONNECTED from Worcester!)
+            state.GetSlot("bur_1").Tile = new PlacedTile
+            {
+                TileId = "t_own_brew",
+                OwnerPlayerId = 0,
+                IndustryId = DefaultBrassConfig.Brewery,
+                Level = 1,
+                IsFlipped = false,
+                RemainingResource = 1
+            };
+
+            // Bob's Brewery in Walsall, connected to Worcester via Bob's links? No, let's test own disconnected Brewery first!
+            var resOwn = GameEngine.ApplyAction(state, cfg, 0, new PlayerAction
+            {
+                Type = ActionType.Sell,
+                CardId = state.Players[0].Hand[0].CardId,
+                SellSlotIds = new List<string> { "wor_1" },
+                BeerSourceSlotId = "bur_1"
+            });
+            Assert.True(resOwn.Success, resOwn.Error);
+            Assert.True(resOwn.State.GetSlot("bur_1").Tile.IsFlipped);
+
+            // Now test opponent's Brewery connected via links owned by another player
+            state.GetSlot("wor_1").Tile.IsFlipped = false;
+            state.GetSlot("bur_1").Tile = null;
+            state.GetSlot("dud_2").Tile = null;
+            state.GetSlot("wolv_2").Tile = new PlacedTile
+            {
+                TileId = "t_bob_brew",
+                OwnerPlayerId = 1,
+                IndustryId = DefaultBrassConfig.Brewery,
+                Level = 1,
+                IsFlipped = false,
+                RemainingResource = 1
+            };
+            // Connected path Worcester <-> Dudley <-> Wolverhampton owned by Player 1 (Bob)
+            state.GetLinkState("l_dud_wor").IsBuilt = true;
+            state.GetLinkState("l_dud_wor").OwnerPlayerId = 1;
+            state.GetLinkState("l_dud_wolv").IsBuilt = true;
+            state.GetLinkState("l_dud_wolv").OwnerPlayerId = 1;
+
+            var resOpp = GameEngine.ApplyAction(state, cfg, 0, new PlayerAction
+            {
+                Type = ActionType.Sell,
+                CardId = state.Players[0].Hand[0].CardId,
+                SellSlotIds = new List<string> { "wor_1" },
+                BeerSourceSlotId = "wolv_2"
+            });
+            Assert.True(resOpp.Success, resOpp.Error);
+            Assert.True(resOpp.State.GetSlot("wolv_2").Tile.IsFlipped);
+        }
+
+        [Fact]
         public void NetworkAction_EnforcesCanalOnlyAndRailOnlyLinks()
         {
             var cfg = DefaultBrassConfig.Create();
