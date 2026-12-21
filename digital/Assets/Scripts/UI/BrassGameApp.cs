@@ -33,6 +33,9 @@ namespace BrassEngine.UI
         private ActionType _pendingAction = ActionType.Build;
         private string _selectedIndustryToBuild = DefaultBrassConfig.CoalMine;
         private Vector2 _logScroll;
+        private Vector2 _playerBoardScroll;
+        private int _sidebarTab = 0; // 0 = Player Board, 1 = Players & Log
+        private int _inspectedPlayerId = -1;
 
         [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.AfterSceneLoad)]
         private static void Bootstrap()
@@ -204,23 +207,35 @@ namespace BrassEngine.UI
             GUI.Box(mapRect, "");
             DrawMapNodesAndLinks(mapRect);
 
-            // Right sidebar: Players & Log
+            // Right sidebar: Tabbed Player Board / Players & Log
             Rect sideRect = new Rect(mapRect.xMax + 10, 68, Screen.width - mapRect.xMax - 20, Screen.height - 220);
             GUILayout.BeginArea(sideRect, GUI.skin.box);
-            GUILayout.Label("<b>Players</b>", new GUIStyle(GUI.skin.label) { richText = true });
-            foreach (var p in _view.Players)
+            GUILayout.BeginHorizontal();
+            if (GUILayout.Button(_sidebarTab == 0 ? "[Player Board]" : "Player Board")) _sidebarTab = 0;
+            if (GUILayout.Button(_sidebarTab == 1 ? "[Players & Log]" : "Players & Log")) _sidebarTab = 1;
+            GUILayout.EndHorizontal();
+
+            if (_sidebarTab == 0)
             {
-                string marker = p.PlayerId == _view.CurrentPlayerId ? "▶ " : "  ";
-                GUILayout.Label($"{marker}{p.Name}: £{p.Money} | Inc £{IncomeTrack.GetIncomeValue(p.IncomeIndex)} | VP {p.VictoryPoints} | Cards {p.HandCount}");
+                DrawPlayerBoardTab();
             }
-            GUILayout.Space(8);
-            GUILayout.Label("<b>Action Log</b>", new GUIStyle(GUI.skin.label) { richText = true });
-            _logScroll = GUILayout.BeginScrollView(_logScroll);
-            for (int i = Mathf.Max(0, _view.ActionLog.Count - 15); i < _view.ActionLog.Count; i++)
+            else
             {
-                GUILayout.Label(_view.ActionLog[i]);
+                GUILayout.Label("<b>Players</b>", new GUIStyle(GUI.skin.label) { richText = true });
+                foreach (var p in _view.Players)
+                {
+                    string marker = p.PlayerId == _view.CurrentPlayerId ? "▶ " : "  ";
+                    GUILayout.Label($"{marker}{p.Name}: £{p.Money} | Inc £{IncomeTrack.GetIncomeValue(p.IncomeIndex)} | VP {p.VictoryPoints} | Cards {p.HandCount}");
+                }
+                GUILayout.Space(8);
+                GUILayout.Label("<b>Action Log</b>", new GUIStyle(GUI.skin.label) { richText = true });
+                _logScroll = GUILayout.BeginScrollView(_logScroll);
+                for (int i = Mathf.Max(0, _view.ActionLog.Count - 15); i < _view.ActionLog.Count; i++)
+                {
+                    GUILayout.Label(_view.ActionLog[i]);
+                }
+                GUILayout.EndScrollView();
             }
-            GUILayout.EndScrollView();
             GUILayout.EndArea();
 
             // Bottom Hand & Action Bar
@@ -228,6 +243,80 @@ namespace BrassEngine.UI
             GUILayout.BeginArea(bottomRect, GUI.skin.box);
             DrawActionBar();
             GUILayout.EndArea();
+        }
+
+        private void DrawPlayerBoardTab()
+        {
+            if (_inspectedPlayerId < 0 || _view.Players.Find(p => p.PlayerId == _inspectedPlayerId) == null)
+                _inspectedPlayerId = _view.ViewerPlayerId;
+
+            // Player selector tabs
+            GUILayout.BeginHorizontal();
+            for (int i = 0; i < _view.Players.Count; i++)
+            {
+                var p = _view.Players[i];
+                string tag = p.PlayerId == _inspectedPlayerId ? $"[{p.Name}]" : p.Name;
+                if (GUILayout.Button(tag)) _inspectedPlayerId = p.PlayerId;
+            }
+            GUILayout.EndHorizontal();
+
+            var target = _view.Players.Find(p => p.PlayerId == _inspectedPlayerId);
+            if (target == null) return;
+
+            // Stats header
+            GUILayout.BeginVertical(GUI.skin.box);
+            GUILayout.Label($"<b>{target.Name}</b> {(target.PlayerId == _view.ViewerPlayerId ? "(You)" : "")}", new GUIStyle(GUI.skin.label) { richText = true });
+            GUILayout.Label($"Money: £{target.Money} | Income: £{IncomeTrack.GetIncomeValue(target.IncomeIndex)} (idx {target.IncomeIndex})");
+            GUILayout.Label($"VP: {target.VictoryPoints} | Loans: {target.LoansTaken} | Spent: £{target.SpentThisRound} | Hand: {target.HandCount}");
+            GUILayout.EndVertical();
+
+            // Industry Stacks
+            _playerBoardScroll = GUILayout.BeginScrollView(_playerBoardScroll);
+            for (int i = 0; i < target.IndustryStacks.Count; i++)
+            {
+                var stack = target.IndustryStacks[i];
+                bool isSelected = _selectedIndustryToBuild == stack.IndustryId;
+
+                Color prevBg = GUI.backgroundColor;
+                if (isSelected) GUI.backgroundColor = new Color(0.30f, 0.45f, 0.30f);
+
+                GUILayout.BeginVertical(GUI.skin.box);
+                GUI.backgroundColor = prevBg;
+
+                string displayName = stack.IndustryId;
+                if (stack.RemainingLevels.Count > 0)
+                {
+                    var sample = _config.GetIndustryLevel(stack.IndustryId, stack.RemainingLevels[0]);
+                    if (sample != null) displayName = sample.DisplayName;
+                }
+
+                if (GUILayout.Button($"{(isSelected ? "▶ " : "")}{displayName} ({stack.RemainingLevels.Count} left)"))
+                {
+                    _selectedIndustryToBuild = stack.IndustryId;
+                }
+
+                if (stack.RemainingLevels.Count == 0)
+                {
+                    GUILayout.Label("  All tiles built or developed.");
+                }
+                else
+                {
+                    for (int t = 0; t < stack.RemainingLevels.Count; t++)
+                    {
+                        int lvl = stack.RemainingLevels[t];
+                        var cfg = _config.GetIndustryLevel(stack.IndustryId, lvl);
+                        if (cfg == null) continue;
+
+                        string nextTag = t == 0 ? "NEXT ▶ " : "       ";
+                        string resCost = $"{cfg.CoalCost}C {cfg.IronCost}I";
+                        string eraTag = cfg.AllowedInCanalEra && cfg.AllowedInRailEra ? "C/R"
+                            : (cfg.AllowedInCanalEra ? "Canal" : "Rail");
+                        GUILayout.Label($"{nextTag}L{lvl} | £{cfg.Cost} | {resCost} | +{cfg.IncomeSteps}inc | {cfg.VictoryPoints}VP | Lnk:{cfg.LinkVictoryPoints} | [{eraTag}]");
+                    }
+                }
+                GUILayout.EndVertical();
+            }
+            GUILayout.EndScrollView();
         }
 
         private void DrawMapNodesAndLinks(Rect mapRect)
