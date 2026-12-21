@@ -44,9 +44,14 @@ namespace BrassEngine.UI
             go.AddComponent<BrassGameApp>();
         }
 
+        private Texture2D _lineTex;
+
         private void Awake()
         {
             _config = DefaultBrassConfig.Create();
+            _lineTex = new Texture2D(1, 1);
+            _lineTex.SetPixel(0, 0, Color.white);
+            _lineTex.Apply();
         }
 
         private INetworkTransport CreateTransport()
@@ -184,23 +189,23 @@ namespace BrassEngine.UI
 
         private void DrawGameBoard()
         {
-            // Top bar
-            GUILayout.BeginArea(new Rect(10, 10, Screen.width - 20, 40), GUI.skin.box);
+            // Top bar (info + dedicated status line)
+            GUILayout.BeginArea(new Rect(10, 10, Screen.width - 20, 52), GUI.skin.box);
             GUILayout.BeginHorizontal();
             var curPlayer = _view.Players.Find(p => p.PlayerId == _view.CurrentPlayerId);
             GUILayout.Label($"Era: {_view.Era} | Round: {_view.Round} | Turn: {(curPlayer != null ? curPlayer.Name : "-")} ({_view.ActionsRemainingThisTurn} left)");
-            GUILayout.Label($"Coal Market: {_view.MarketCoal} (£{_config.Market.GetCoalBuyPrice(_view.MarketCoal)}) | Iron Market: {_view.MarketIron} (£{_config.Market.GetIronBuyPrice(_view.MarketIron)})");
-            GUILayout.Label(_statusMessage);
+            GUILayout.Label($"Coal: {_view.MarketCoal} (£{_config.Market.GetCoalBuyPrice(_view.MarketCoal)}) | Iron: {_view.MarketIron} (£{_config.Market.GetIronBuyPrice(_view.MarketIron)})");
             GUILayout.EndHorizontal();
+            GUILayout.Label($"<b>Status:</b> {_statusMessage}", new GUIStyle(GUI.skin.label) { richText = true });
             GUILayout.EndArea();
 
             // Map area
-            Rect mapRect = new Rect(10, 58, Screen.width * 0.72f, Screen.height - 210);
+            Rect mapRect = new Rect(10, 68, Screen.width * 0.72f, Screen.height - 220);
             GUI.Box(mapRect, "");
             DrawMapNodesAndLinks(mapRect);
 
             // Right sidebar: Players & Log
-            Rect sideRect = new Rect(mapRect.xMax + 10, 58, Screen.width - mapRect.xMax - 20, Screen.height - 210);
+            Rect sideRect = new Rect(mapRect.xMax + 10, 68, Screen.width - mapRect.xMax - 20, Screen.height - 220);
             GUILayout.BeginArea(sideRect, GUI.skin.box);
             GUILayout.Label("<b>Players</b>", new GUIStyle(GUI.skin.label) { richText = true });
             foreach (var p in _view.Players)
@@ -227,7 +232,7 @@ namespace BrassEngine.UI
 
         private void DrawMapNodesAndLinks(Rect mapRect)
         {
-            // Links as clickable midpoint buttons
+            // 1. Draw link lines first (underneath nodes)
             for (int i = 0; i < _config.Links.Count; i++)
             {
                 var linkCfg = _config.Links[i];
@@ -236,23 +241,26 @@ namespace BrassEngine.UI
                 var nodeB = _config.GetNode(linkCfg.NodeB);
                 if (nodeA == null || nodeB == null) continue;
 
-                float mx = mapRect.x + ((nodeA.X + nodeB.X) * 0.5f) * mapRect.width;
-                float my = mapRect.y + ((nodeA.Y + nodeB.Y) * 0.5f) * mapRect.height;
+                Vector2 pA = new Vector2(mapRect.x + nodeA.X * mapRect.width, mapRect.y + nodeA.Y * mapRect.height);
+                Vector2 pB = new Vector2(mapRect.x + nodeB.X * mapRect.width, mapRect.y + nodeB.Y * mapRect.height);
 
-                string label = linkState != null && linkState.IsBuilt
-                    ? $"[P{linkState.OwnerPlayerId}:{linkState.EraBuilt}]"
-                    : "·";
-
-                if (GUI.Button(new Rect(mx - 28, my - 11, 56, 22), label))
+                Color lineColor = new Color(0.45f, 0.42f, 0.38f, 0.7f);
+                float width = 2f;
+                if (linkState != null && linkState.IsBuilt)
                 {
-                    if (_pendingAction == ActionType.Network && !string.IsNullOrEmpty(_selectedCardId))
-                    {
-                        SubmitAction(new PlayerAction { Type = ActionType.Network, CardId = _selectedCardId, LinkId = linkCfg.LinkId });
-                    }
+                    lineColor = GetPlayerColor(linkState.OwnerPlayerId);
+                    width = 4f;
                 }
+                else if (_pendingAction == ActionType.Network)
+                {
+                    lineColor = new Color(0.95f, 0.8f, 0.25f, 0.9f);
+                    width = 3f;
+                }
+
+                DrawLine(pA, pB, lineColor, width);
             }
 
-            // Nodes & slots
+            // 2. Draw city & merchant nodes
             for (int i = 0; i < _config.Nodes.Count; i++)
             {
                 var node = _config.Nodes[i];
@@ -269,38 +277,115 @@ namespace BrassEngine.UI
                 {
                     var slotCfg = node.Slots[s];
                     var slotState = _view.Slots.Find(sl => sl.SlotId == slotCfg.SlotId);
-                    string slotText = slotState?.Tile != null
+                    string slotText = (slotState != null && slotState.HasTile)
                         ? $"P{slotState.Tile.OwnerPlayerId} {slotState.Tile.IndustryId} L{slotState.Tile.Level}{(slotState.Tile.IsFlipped ? "★" : $"({slotState.Tile.RemainingResource})")}"
                         : string.Join("/", slotCfg.AllowedIndustries);
 
                     if (GUILayout.Button(slotText, GUILayout.Height(18)))
                     {
-                        if (!string.IsNullOrEmpty(_selectedCardId))
+                        if (string.IsNullOrEmpty(_selectedCardId))
                         {
-                            if (_pendingAction == ActionType.Build)
+                            _statusMessage = "Select a card from your hand first!";
+                        }
+                        else if (_pendingAction == ActionType.Build)
+                        {
+                            SubmitAction(new PlayerAction
                             {
-                                SubmitAction(new PlayerAction
-                                {
-                                    Type = ActionType.Build,
-                                    CardId = _selectedCardId,
-                                    SlotId = slotCfg.SlotId,
-                                    IndustryId = _selectedIndustryToBuild
-                                });
-                            }
-                            else if (_pendingAction == ActionType.Sell)
+                                Type = ActionType.Build,
+                                CardId = _selectedCardId,
+                                SlotId = slotCfg.SlotId,
+                                IndustryId = _selectedIndustryToBuild
+                            });
+                        }
+                        else if (_pendingAction == ActionType.Sell)
+                        {
+                            SubmitAction(new PlayerAction
                             {
-                                SubmitAction(new PlayerAction
-                                {
-                                    Type = ActionType.Sell,
-                                    CardId = _selectedCardId,
-                                    SellSlotIds = new List<string> { slotCfg.SlotId }
-                                });
-                            }
+                                Type = ActionType.Sell,
+                                CardId = _selectedCardId,
+                                SellSlotIds = new List<string> { slotCfg.SlotId }
+                            });
+                        }
+                        else
+                        {
+                            _statusMessage = $"Current action is {_pendingAction}. Click a link for Network, or switch to Build/Sell.";
                         }
                     }
                 }
                 GUILayout.EndArea();
             }
+
+            // 3. Draw clickable link buttons on top of nodes so they are never occluded
+            for (int i = 0; i < _config.Links.Count; i++)
+            {
+                var linkCfg = _config.Links[i];
+                var linkState = _view.Links.Find(l => l.LinkId == linkCfg.LinkId);
+                var nodeA = _config.GetNode(linkCfg.NodeA);
+                var nodeB = _config.GetNode(linkCfg.NodeB);
+                if (nodeA == null || nodeB == null) continue;
+
+                float mx = mapRect.x + ((nodeA.X + nodeB.X) * 0.5f) * mapRect.width;
+                float my = mapRect.y + ((nodeA.Y + nodeB.Y) * 0.5f) * mapRect.height;
+
+                bool isBuilt = linkState != null && linkState.IsBuilt;
+                string label = isBuilt
+                    ? $"P{linkState.OwnerPlayerId}:{linkState.EraBuilt}"
+                    : (_pendingAction == ActionType.Network ? "+Link" : "·");
+                float btnW = isBuilt ? 64 : (_pendingAction == ActionType.Network ? 48 : 24);
+
+                Color prevBg = GUI.backgroundColor;
+                if (!isBuilt && _pendingAction == ActionType.Network)
+                    GUI.backgroundColor = new Color(0.95f, 0.8f, 0.25f);
+
+                if (GUI.Button(new Rect(mx - btnW * 0.5f, my - 11, btnW, 22), label))
+                {
+                    if (_pendingAction != ActionType.Network)
+                    {
+                        _pendingAction = ActionType.Network;
+                        _statusMessage = string.IsNullOrEmpty(_selectedCardId)
+                            ? "Network mode selected. Now select a card from your hand and click a link."
+                            : "Network mode selected. Click the link again to build it.";
+                    }
+                    else if (string.IsNullOrEmpty(_selectedCardId))
+                    {
+                        _statusMessage = "Select a card from your hand first, then click a link to build!";
+                    }
+                    else
+                    {
+                        SubmitAction(new PlayerAction { Type = ActionType.Network, CardId = _selectedCardId, LinkId = linkCfg.LinkId });
+                    }
+                }
+                GUI.backgroundColor = prevBg;
+            }
+        }
+
+        private Color GetPlayerColor(int playerId)
+        {
+            switch (playerId % 4)
+            {
+                case 0: return new Color(0.85f, 0.33f, 0.31f);
+                case 1: return new Color(0.20f, 0.48f, 0.72f);
+                case 2: return new Color(0.94f, 0.68f, 0.31f);
+                default: return new Color(0.36f, 0.72f, 0.36f);
+            }
+        }
+
+        private void DrawLine(Vector2 a, Vector2 b, Color color, float width)
+        {
+            if (_lineTex == null) return;
+            Matrix4x4 savedMatrix = GUI.matrix;
+            Color savedColor = GUI.color;
+
+            Vector2 delta = b - a;
+            float angle = Mathf.Atan2(delta.y, delta.x) * Mathf.Rad2Deg;
+            float len = delta.magnitude;
+
+            GUI.color = color;
+            GUIUtility.RotateAroundPivot(angle, a);
+            GUI.DrawTexture(new Rect(a.x, a.y - width * 0.5f, len, width), _lineTex);
+
+            GUI.matrix = savedMatrix;
+            GUI.color = savedColor;
         }
 
         private void DrawActionBar()

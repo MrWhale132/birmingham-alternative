@@ -52,13 +52,18 @@ namespace BrassEngine.Core
         public string NodeId;
         public PlacedTile Tile;
 
+        /// <summary>
+        /// Safe check after Unity JsonUtility deserialization (which turns null [Serializable] fields into empty objects).
+        /// </summary>
+        public bool HasTile => Tile != null && !string.IsNullOrEmpty(Tile.TileId) && Tile.Level > 0;
+
         public SlotState Clone()
         {
             return new SlotState
             {
                 SlotId = SlotId,
                 NodeId = NodeId,
-                Tile = Tile != null ? Tile.Clone() : null
+                Tile = HasTile ? Tile.Clone() : null
             };
         }
     }
