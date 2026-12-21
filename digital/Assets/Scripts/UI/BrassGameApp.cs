@@ -680,6 +680,19 @@ namespace BrassEngine.UI
                 }
             }
             GUILayout.EndScrollView();
+
+            GUILayout.FlexibleSpace();
+            GUILayout.BeginVertical(GUI.skin.box);
+            GUILayout.Label("<b>Turn Order (Spent)</b>", new GUIStyle(GUI.skin.label) { richText = true });
+            for (int i = 0; i < _view.TurnOrder.Count; i++)
+            {
+                int pid = _view.TurnOrder[i];
+                var p = _view.Players.Find(pl => pl.PlayerId == pid);
+                if (p == null) continue;
+                string marker = pid == _view.CurrentPlayerId ? "▶ " : "  ";
+                GUILayout.Label($"{marker}{i + 1}. {p.Name} — £{p.SpentThisRound}");
+            }
+            GUILayout.EndVertical();
         }
     }
 }

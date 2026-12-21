@@ -778,7 +778,18 @@ namespace BrassEngine.Core
                 return cmp != 0 ? cmp : a.prevOrder.CompareTo(b.prevOrder);
             });
             state.TurnOrder.Clear();
-            for (int i = 0; i < indexed.Count; i++) state.TurnOrder.Add(indexed[i].playerId);
+            var spentParts = new List<string>();
+            var orderParts = new List<string>();
+            for (int i = 0; i < state.Players.Count; i++)
+            {
+                spentParts.Add($"{state.Players[i].Name}: £{state.Players[i].SpentThisRound}");
+            }
+            for (int i = 0; i < indexed.Count; i++)
+            {
+                state.TurnOrder.Add(indexed[i].playerId);
+                orderParts.Add(state.GetPlayer(indexed[i].playerId).Name);
+            }
+            state.ActionLog.Add($"Round {state.Round} end — Spent: {string.Join(", ", spentParts)} | New turn order: {string.Join(" -> ", orderParts)}");
 
             // 2. Reset spent & collect income
             for (int i = 0; i < state.Players.Count; i++)

@@ -1,5 +1,3 @@
 red colored alert message on error. On success, clear the error message.
 
 game map: zoom in/out. draggable
-
-overlay player turn order
