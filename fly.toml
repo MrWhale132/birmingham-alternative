@@ -1,6 +1,6 @@
 # Fly.io configuration for BrassServer
 # Replace "brass-server" below with your actual Fly.io app name after creating it.
-app = "brass-server"
+app = "birmingham-alternative"
 primary_region = "fra"
 
 [build]
@@ -11,7 +11,7 @@ primary_region = "fra"
   # Set your GitHub Pages origin (comma-separated if multiple) via:
   #   fly secrets set ALLOWED_ORIGINS="https://<username>.github.io"
   # Or uncomment and edit below:
-  # ALLOWED_ORIGINS = "https://<username>.github.io"
+  ALLOWED_ORIGINS = "https://mrwhale132.github.io"
 
 [http_service]
   internal_port = 8080
