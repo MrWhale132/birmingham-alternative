@@ -1,0 +1,23 @@
+# Ignore everything unrelated to BrassServer so Fly.io build context stays tiny and fast.
+.git
+.github
+.ai
+docs
+backlog.txt
+backlog.txt.bak
+
+# Exclude Unity Editor caches, builds, tests, and non-Core assets
+digital/*
+!digital/Assets/
+digital/Assets/*
+!digital/Assets/Scripts/
+digital/Assets/Scripts/*
+!digital/Assets/Scripts/Core/
+digital/Assets/Scripts/Core/**/*.meta
+
+# Exclude local server build outputs and tests
+server/BrassServer/bin/
+server/BrassServer/obj/
+server/BrassServer.Tests/
+**/bin/
+**/obj/
