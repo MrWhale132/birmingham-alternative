@@ -21,8 +21,12 @@ namespace BrassEngine.UI
         // Lobby UI state
         private string _playerName = "Player 1";
         private string _roomCode = "4821";
-        private string _statusMessage = "Ready. Host a room or join with a code.";
+        private string _serverUrl = "http://localhost:5000";
+        private int _matchmakingPlayerCount = 2;
+        private string _statusMessage = "Ready. Find a match, create/join a room, or test locally.";
         private bool _isHostMode;
+        private bool _isRestMode;
+        private RestGameClient _restClient;
 
         // Local 2-player test mode (uses LocalLoopbackTransport in Editor)
         private ClientGameController _localSecondClient;
@@ -64,6 +68,29 @@ namespace BrassEngine.UI
             _lineTex = new Texture2D(1, 1);
             _lineTex.SetPixel(0, 0, Color.white);
             _lineTex.Apply();
+
+            _restClient = GetComponent<RestGameClient>();
+            if (_restClient == null) _restClient = gameObject.AddComponent<RestGameClient>();
+            _serverUrl = _restClient.SavedServerUrl;
+            _restClient.OnStatus += msg => _statusMessage = msg;
+            _restClient.OnError += err => _statusMessage = $"Error: {err}";
+            _restClient.OnLobbyUpdated += msg =>
+            {
+                _lobby = msg;
+                _roomCode = msg.RoomCode;
+            };
+            _restClient.OnGameStarted += (cfg, view) =>
+            {
+                _isRestMode = true;
+                _config = cfg;
+                _view = view;
+                ClearSelection();
+            };
+            _restClient.OnStateUpdated += view =>
+            {
+                _view = view;
+                ClearSelection();
+            };
         }
 
         private INetworkTransport CreateTransport()
@@ -77,6 +104,8 @@ namespace BrassEngine.UI
 
         private void HostRoom()
         {
+            _restClient?.LeaveCurrentSession(clearSaved: false);
+            _isRestMode = false;
             _isHostMode = true;
             _isLocalHotseat = false;
             var transport = CreateTransport();
@@ -89,6 +118,8 @@ namespace BrassEngine.UI
 
         private void JoinRoom()
         {
+            _restClient?.LeaveCurrentSession(clearSaved: false);
+            _isRestMode = false;
             _isHostMode = false;
             _isLocalHotseat = false;
             var transport = CreateTransport();
@@ -102,6 +133,8 @@ namespace BrassEngine.UI
 
         private void StartLocalTwoPlayerTest()
         {
+            _restClient?.LeaveCurrentSession(clearSaved: false);
+            _isRestMode = false;
             _isHostMode = true;
             _isLocalHotseat = true;
             var hostTransport = new LocalLoopbackTransport();
@@ -127,6 +160,11 @@ namespace BrassEngine.UI
 
         private void SubmitAction(PlayerAction action)
         {
+            if (_isRestMode && _restClient != null)
+            {
+                _restClient.SubmitAction(action);
+                return;
+            }
             if (_isLocalHotseat && _host != null && _host.AuthoritativeState.CurrentPlayerId == 1)
             {
                 _localSecondClient.SubmitAction(action);
@@ -157,13 +195,18 @@ namespace BrassEngine.UI
 
         private void DrawLobby()
         {
-            GUILayout.BeginArea(new Rect(Screen.width * 0.25f, Screen.height * 0.15f, Screen.width * 0.5f, Screen.height * 0.7f), GUI.skin.box);
-            GUILayout.Label($"<b>{_config.DisplayName}</b> — P2P Player-as-Host", new GUIStyle(GUI.skin.label) { richText = true, fontSize = 20 });
-            GUILayout.Space(10);
+            GUILayout.BeginArea(new Rect(Screen.width * 0.2f, Screen.height * 0.08f, Screen.width * 0.6f, Screen.height * 0.84f), GUI.skin.box);
+            GUILayout.Label($"<b>{_config.DisplayName}</b>", new GUIStyle(GUI.skin.label) { richText = true, fontSize = 20 });
+            GUILayout.Space(8);
 
             GUILayout.BeginHorizontal();
             GUILayout.Label("Player Name:", GUILayout.Width(100));
             _playerName = GUILayout.TextField(_playerName);
+            GUILayout.EndHorizontal();
+
+            GUILayout.BeginHorizontal();
+            GUILayout.Label("Server URL:", GUILayout.Width(100));
+            _serverUrl = GUILayout.TextField(_serverUrl);
             GUILayout.EndHorizontal();
 
             GUILayout.BeginHorizontal();
@@ -172,28 +215,87 @@ namespace BrassEngine.UI
             GUILayout.EndHorizontal();
 
             GUILayout.Space(10);
+            GUILayout.Label("<b>Online Matchmaking (REST Server)</b>", new GUIStyle(GUI.skin.label) { richText = true });
             GUILayout.BeginHorizontal();
-            if (GUILayout.Button("Host Room (WebRTC)", GUILayout.Height(35))) HostRoom();
-            if (GUILayout.Button("Join Room (WebRTC)", GUILayout.Height(35))) JoinRoom();
+            GUILayout.Label("Players:", GUILayout.Width(60));
+            if (GUILayout.Toggle(_matchmakingPlayerCount == 2, "2P", GUI.skin.button, GUILayout.Width(45))) _matchmakingPlayerCount = 2;
+            if (GUILayout.Toggle(_matchmakingPlayerCount == 3, "3P", GUI.skin.button, GUILayout.Width(45))) _matchmakingPlayerCount = 3;
+            if (GUILayout.Toggle(_matchmakingPlayerCount == 4, "4P", GUI.skin.button, GUILayout.Width(45))) _matchmakingPlayerCount = 4;
+
+            if (_restClient != null && _restClient.IsQueueing)
+            {
+                if (GUILayout.Button("Cancel Search", GUILayout.Height(30)))
+                    _restClient.LeaveQueue();
+            }
+            else
+            {
+                if (GUILayout.Button("Find Match", GUILayout.Height(30)))
+                {
+                    _isRestMode = true;
+                    _isHostMode = false;
+                    _isLocalHotseat = false;
+                    _restClient.JoinQuickMatch(_serverUrl, _playerName, _matchmakingPlayerCount);
+                }
+            }
             GUILayout.EndHorizontal();
 
-            if (GUILayout.Button("Quick Local 2-Player Test (Editor/Hotseat)", GUILayout.Height(30)))
-                StartLocalTwoPlayerTest();
+            GUILayout.BeginHorizontal();
+            if (GUILayout.Button("Create Private Room", GUILayout.Height(32)))
+            {
+                _isRestMode = true;
+                _isHostMode = false;
+                _isLocalHotseat = false;
+                _restClient.CreatePrivateRoom(_serverUrl, _playerName);
+            }
+            if (GUILayout.Button("Join Private Room", GUILayout.Height(32)))
+            {
+                _isRestMode = true;
+                _isHostMode = false;
+                _isLocalHotseat = false;
+                _restClient.JoinPrivateRoom(_serverUrl, _playerName, _roomCode);
+            }
+            GUILayout.EndHorizontal();
+
+            if (_restClient != null && _restClient.HasSavedSession && !_restClient.IsInRoom && !_restClient.IsQueueing)
+            {
+                if (GUILayout.Button($"Reconnect to Room {_restClient.SavedRoomCode}", GUILayout.Height(28)))
+                {
+                    _isRestMode = true;
+                    _isHostMode = false;
+                    _isLocalHotseat = false;
+                    _restClient.ReconnectSavedSession();
+                }
+            }
 
             GUILayout.Space(10);
+            GUILayout.Label("<b>Local / P2P</b>", new GUIStyle(GUI.skin.label) { richText = true });
+            GUILayout.BeginHorizontal();
+            if (GUILayout.Button("Host Room (WebRTC)", GUILayout.Height(28))) HostRoom();
+            if (GUILayout.Button("Join Room (WebRTC)", GUILayout.Height(28))) JoinRoom();
+            GUILayout.EndHorizontal();
+
+            if (GUILayout.Button("Quick Local 2-Player Test (Editor/Hotseat)", GUILayout.Height(28)))
+                StartLocalTwoPlayerTest();
+
+            GUILayout.Space(8);
             GUILayout.Label(_statusMessage);
 
             if (_lobby != null)
             {
-                GUILayout.Space(10);
-                GUILayout.Label($"Lobby ({_lobby.Players.Count}/{_config.MaxPlayers} players):");
+                GUILayout.Space(8);
+                GUILayout.Label($"Lobby {_lobby.RoomCode} ({_lobby.Players.Count}/{_config.MaxPlayers} players):");
                 foreach (var p in _lobby.Players)
                 {
                     GUILayout.Label($"  [{p.PlayerId}] {p.Name} {(p.IsHost ? "(Host)" : "")}");
                 }
-                if (_isHostMode && _lobby.Players.Count >= _config.MinPlayers)
+                if (_isRestMode && _restClient != null && _restClient.IsInRoom && _restClient.IsHost && _lobby.Players.Count >= _config.MinPlayers)
                 {
-                    if (GUILayout.Button("Start Game", GUILayout.Height(40)))
+                    if (GUILayout.Button("Start Online Game", GUILayout.Height(36)))
+                        _restClient.StartPrivateRoom();
+                }
+                else if (!_isRestMode && _isHostMode && _lobby.Players.Count >= _config.MinPlayers)
+                {
+                    if (GUILayout.Button("Start Game", GUILayout.Height(36)))
                         _host.StartGame();
                 }
             }

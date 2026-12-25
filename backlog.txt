@@ -1,1 +1,38 @@
 red colored alert message on error. On success, clear the error message.
+
+era two doesnt end, there is no end to the game
+
+remove stateful industry selection. If an action requires an industry to be selected, make the selection after action selection.
+
+automatic coal/iron fillup when connected to market
+(seems working, needs verify)
+
+show remaining cards
+
+show empty coal/iron spots on market
+
+in case of equal distance, prefer the players coal/iron
+
+dont show use beer button at ports if not connected
+
+1 or 2 railway
+
+brewery 1 or 2 beer
+
+player board's coal and iron entries do not show how much they give
+
+display the beer sell cost of industries
+
+scouting
+
+single breweries
+
+current victory points
+
+breakdown of victory points
+
+navigation menus: end of game, quit to main menu
+
+verbose logging
+
+save & load game state?
