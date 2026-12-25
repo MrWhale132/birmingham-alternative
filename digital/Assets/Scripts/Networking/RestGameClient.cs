@@ -19,9 +19,11 @@ namespace BrassEngine.Networking
         private const string PrefToken = "brass_rest_token";
         private const string PrefIsHost = "brass_rest_is_host";
 
+        public const string DefaultServerUrl = "https://birmingham-alternative.fly.dev";
+
         private const float PollIntervalSeconds = 1.5f;
 
-        private string _serverUrl = "http://localhost:5000";
+        private string _serverUrl = DefaultServerUrl;
         private string _queueId;
         private string _token;
         private string _roomCode;
@@ -44,7 +46,7 @@ namespace BrassEngine.Networking
             !string.IsNullOrEmpty(PlayerPrefs.GetString(PrefToken, ""));
 
         public string SavedRoomCode => PlayerPrefs.GetString(PrefRoomCode, "");
-        public string SavedServerUrl => PlayerPrefs.GetString(PrefServerUrl, "http://localhost:5000");
+        public string SavedServerUrl => PlayerPrefs.GetString(PrefServerUrl, DefaultServerUrl);
 
         public event Action<string> OnStatus;
         public event Action<string> OnError;
@@ -188,7 +190,7 @@ namespace BrassEngine.Networking
                 return;
             }
 
-            _serverUrl = NormalizeUrl(PlayerPrefs.GetString(PrefServerUrl, "http://localhost:5000"));
+            _serverUrl = NormalizeUrl(PlayerPrefs.GetString(PrefServerUrl, DefaultServerUrl));
             string roomCode = PlayerPrefs.GetString(PrefRoomCode, "");
             int playerId = PlayerPrefs.GetInt(PrefPlayerId, -1);
             string token = PlayerPrefs.GetString(PrefToken, "");
@@ -404,7 +406,7 @@ namespace BrassEngine.Networking
 
         private static string NormalizeUrl(string url)
         {
-            if (string.IsNullOrWhiteSpace(url)) return "http://localhost:5000";
+            if (string.IsNullOrWhiteSpace(url)) return DefaultServerUrl;
             return url.Trim().TrimEnd('/');
         }
 

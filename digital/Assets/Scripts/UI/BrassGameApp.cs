@@ -21,7 +21,7 @@ namespace BrassEngine.UI
         // Lobby UI state
         private string _playerName = "Player 1";
         private string _roomCode = "4821";
-        private string _serverUrl = "http://localhost:5000";
+        private string _serverUrl = RestGameClient.DefaultServerUrl;
         private int _matchmakingPlayerCount = 2;
         private string _statusMessage = "Ready. Find a match, create/join a room, or test locally.";
         private bool _isHostMode;
