@@ -10,7 +10,7 @@ primary_region = 'fra'
   dockerfile = 'server/BrassServer/Dockerfile'
 
 [env]
-  ALLOWED_ORIGINS = 'https://mrwhale132.github.io'
+  ALLOWED_ORIGINS = 'https://mrwhale132.github.io,https://birmingham.theblueways.com'
   ASPNETCORE_URLS = 'http://0.0.0.0:8080'
 
 [http_service]
