@@ -19,11 +19,43 @@ namespace BrassEngine.Networking
         private const string PrefToken = "brass_rest_token";
         private const string PrefIsHost = "brass_rest_is_host";
 
-        public const string DefaultServerUrl = "https://birmingham-alternative.fly.dev";
+        public const string LocalServerUrl = "http://localhost:5000";
+        public const string ProdServerUrl = "https://birmingham-alternative.fly.dev";
+
+        /// <summary>
+        /// Automatically picks local server in the Unity Editor, development builds,
+        /// or WebGL hosted on localhost/127.0.0.1; uses production Fly.io server otherwise.
+        /// </summary>
+        public static string DefaultServerUrl
+        {
+            get
+            {
+#if UNITY_EDITOR
+                return LocalServerUrl;
+#else
+                if (Debug.isDebugBuild)
+                    return LocalServerUrl;
+
+                string url = Application.absoluteURL;
+                if (!string.IsNullOrEmpty(url))
+                {
+                    if (url.StartsWith("http://localhost", StringComparison.OrdinalIgnoreCase) ||
+                        url.StartsWith("https://localhost", StringComparison.OrdinalIgnoreCase) ||
+                        url.StartsWith("http://127.0.0.1", StringComparison.OrdinalIgnoreCase) ||
+                        url.StartsWith("https://127.0.0.1", StringComparison.OrdinalIgnoreCase))
+                    {
+                        return LocalServerUrl;
+                    }
+                }
+
+                return ProdServerUrl;
+#endif
+            }
+        }
 
         private const float PollIntervalSeconds = 1.5f;
 
-        private string _serverUrl = DefaultServerUrl;
+        private string _serverUrl;
         private string _queueId;
         private string _token;
         private string _roomCode;
@@ -53,6 +85,12 @@ namespace BrassEngine.Networking
         public event Action<LobbyUpdateMsg> OnLobbyUpdated;
         public event Action<GameConfig, PlayerViewState> OnGameStarted;
         public event Action<PlayerViewState> OnStateUpdated;
+
+        private void Awake()
+        {
+            if (string.IsNullOrEmpty(_serverUrl))
+                _serverUrl = DefaultServerUrl;
+        }
 
         private void OnDisable()
         {
